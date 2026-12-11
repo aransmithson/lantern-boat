@@ -1,8 +1,12 @@
+import { VietnameseMusicLoop } from './VietnameseMusic.js';
+
 export class AmbientAudio {
   constructor() {
     this.ctx = null;
     this.masterGain = null;
     this.delayNode = null;
+    this.music = null;
+    this.musicEnabled = true;
     this.enabled = false;
     this.userMuted = false;
     this.volume = 0.58;
@@ -58,6 +62,9 @@ export class AmbientAudio {
       this._createSpaceEcho();
       this._startNightWindAndWaterBed();
       this._startReactiveMovementWaterBus();
+      this.music = new VietnameseMusicLoop(this.ctx, this.masterGain, this.echoSend);
+      this.music.setEnabled(this.musicEnabled);
+      this.music.start();
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
@@ -71,6 +78,14 @@ export class AmbientAudio {
     if (this.enabled && this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08);
     }
+  }
+
+  toggleMusic() {
+    this.musicEnabled = !this.musicEnabled;
+    if (this.music) {
+      this.music.setEnabled(this.musicEnabled);
+    }
+    return this.musicEnabled;
   }
 
   disable() {
@@ -635,11 +650,13 @@ export class AmbientAudio {
       this._playWaterDrop(this.ctx.currentTime, 0.032 + Math.random() * 0.025);
     }
 
-    // 4. Dreamy pentatonic chimes & nocturnal bamboo flute swells
+    // 4. Occasional sparse pentatonic water-bell accent (kept extra gentle when music loop is playing)
     this.chimeTimer -= dt;
     if (this.chimeTimer <= 0) {
-      this.chimeTimer = 4.5 + Math.random() * 6.5;
-      this._playPentatonicNote();
+      this.chimeTimer = this.musicEnabled ? 11.0 + Math.random() * 10.0 : 4.5 + Math.random() * 6.5;
+      if (!this.musicEnabled) {
+        this._playPentatonicNote();
+      }
     }
   }
 }

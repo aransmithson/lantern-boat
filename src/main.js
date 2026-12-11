@@ -94,6 +94,7 @@ const btnCloseSettingsX = document.getElementById('btn-close-settings-x');
 const btnReturnTitle = document.getElementById('btn-return-title');
 
 const optSoundToggle = document.getElementById('opt-sound-toggle');
+const optMusicToggle = document.getElementById('opt-music-toggle');
 const optVolume = document.getElementById('opt-volume');
 const optVolumeVal = document.getElementById('opt-volume-val');
 const optCamera = document.getElementById('opt-camera');
@@ -134,6 +135,10 @@ function syncSettingsUI() {
   btnSound.classList.toggle('active', audio.enabled);
   optSoundToggle.textContent = soundOn ? 'On' : 'Off';
   optSoundToggle.classList.toggle('active', soundOn);
+  if (optMusicToggle) {
+    optMusicToggle.textContent = audio.musicEnabled ? 'On' : 'Off';
+    optMusicToggle.classList.toggle('active', audio.musicEnabled);
+  }
 
   const camName = cameraController.getPresetName();
   btnCamera.textContent = `View: ${camName}`;
@@ -162,6 +167,11 @@ function toggleLantern() {
 
 function toggleSound() {
   audio.toggle();
+  syncSettingsUI();
+}
+
+function toggleMusic() {
+  audio.toggleMusic();
   syncSettingsUI();
 }
 
@@ -245,6 +255,7 @@ settingsModal.addEventListener('click', (e) => {
 });
 
 optSoundToggle.addEventListener('click', toggleSound);
+if (optMusicToggle) optMusicToggle.addEventListener('click', toggleMusic);
 optCamera.addEventListener('click', toggleCamera);
 optLantern.addEventListener('click', toggleLantern);
 optQuality.addEventListener('click', toggleQuality);
