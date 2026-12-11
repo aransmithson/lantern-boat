@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b1726" />
+    <title>Lantern Boat — Moonlit Blossom Waters</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+
+    <div id="ui-overlay">
+      <header id="title-banner">
+        <div class="title-sub">RỪNG HOA NƯỚC</div>
+        <h1>Lantern Boat</h1>
+      </header>
+
+      <div id="top-right-controls">
+        <button id="btn-release" class="pill-btn highlight-btn" title="Release Floating Lotus Lantern (F)">
+          Float Lantern (F)
+        </button>
+        <button id="btn-camera" class="pill-btn" title="Cycle Camera View (C)">View: Painterly</button>
+        <button id="btn-lantern" class="pill-btn active" title="Toggle Bow Lantern (L)">Lantern: On</button>
+        <button id="btn-sound" class="pill-btn active" title="Toggle Ambient Soundscape (M)">Sound: Tap</button>
+        <button id="btn-reseed" class="pill-btn" title="Generate New Flooded Forest">New Waters</button>
+      </div>
+
+      <div id="shrine-toast" aria-live="polite"></div>
+
+      <!-- Mobile / Portrait Touch Controls -->
+      <div id="touch-controls">
+        <div id="joystick-zone" aria-label="Steer and punt boat">
+          <div id="joystick-ring">
+            <div id="joystick-knob"></div>
+          </div>
+          <div class="touch-label">Punt &amp; Steer</div>
+        </div>
+
+        <button id="btn-mobile-release" aria-label="Release floating lotus lantern">
+          <span class="lotus-glyph">❀</span>
+          <span class="lotus-caption">Lotus</span>
+        </button>
+      </div>
+
+      <div id="hud-bottom">
+        <div id="status-readout">
+          <span id="distance-label">0 m</span>
+          <span class="dot">·</span>
+          <span id="shrines-label">0 shrines lit</span>
+          <span class="dot">·</span>
+          <span id="lotus-label">0 lotus</span>
+          <span class="dot desktop-only">·</span>
+          <span id="stroke-state" class="desktop-only">Resting on still waters</span>
+        </div>
+        <div id="controls-hint">
+          <span><kbd>W</kbd><kbd>S</kbd> Punt</span>
+          <span><kbd>A</kbd><kbd>D</kbd> Steer</span>
+          <span><kbd>F</kbd> Float Lotus</span>
+          <span><kbd>Drag</kbd> Orbit</span>
+          <span><kbd>P</kbd> Hide UI</span>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
