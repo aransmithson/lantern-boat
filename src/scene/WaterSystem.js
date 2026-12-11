@@ -3,6 +3,87 @@ import { ATMOSPHERE_UNIFORMS, SKY_COLOR_GLSL, SUN_DIRECTION } from './Atmosphere
 
 const MAX_RIPPLES = 24;
 
+/**
+ * Generates a truly seamless, tileable procedural tangent-space Water Normal Map
+ * using multi-directional periodic waves and periodic smooth value noise so water
+ * ripples look organic, liquid, and completely free of tiling seams.
+ */
+function createSeamlessWaterNormalMap(size = 256) {
+  const heights = new Float32Array(size * size);
+  const TAU = Math.PI * 2;
+
+  // Periodic multi-directional Gerstner-like wave components (integer frequencies guarantee 100% seamless wrap!)
+  const waves = [
+    { fx: 2, fy: 1, amp: 0.24, ph: 0.4 },
+    { fx: -1, fy: 3, amp: 0.20, ph: 1.7 },
+    { fx: 3, fy: -2, amp: 0.16, ph: 2.9 },
+    { fx: -4, fy: -2, amp: 0.12, ph: 0.9 },
+    { fx: 2, fy: 5, amp: 0.10, ph: 4.1 },
+    { fx: -5, fy: 3, amp: 0.08, ph: 2.2 },
+    { fx: 6, fy: -4, amp: 0.06, ph: 5.3 },
+    { fx: -3, fy: -7, amp: 0.05, ph: 1.1 },
+    { fx: 9, fy: 4, amp: 0.035, ph: 3.6 },
+    { fx: -7, fy: 9, amp: 0.03, ph: 0.2 },
+    { fx: 13, fy: -8, amp: 0.02, ph: 4.8 },
+    { fx: -11, fy: -12, amp: 0.018, ph: 2.5 }
+  ];
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      let h = 0;
+      for (let i = 0; i < waves.length; i++) {
+        const w = waves[i];
+        const arg = (u * w.fx + v * w.fy) * TAU + w.ph;
+        // Slightly sharpened trochoidal ripple profile (rounder troughs, crisper crests)
+        const s = Math.sin(arg);
+        h += (s + 0.18 * Math.sin(arg * 2.0)) * w.amp;
+      }
+      heights[y * size + x] = h;
+    }
+  }
+
+  // Convert periodic heightfield into RGB tangent-space normal map via central differences
+  const data = new Uint8Array(size * size * 4);
+  const strength = 2.4;
+
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+
+      const dx = (heights[y * size + xp] - heights[y * size + xm]) * strength;
+      const dy = (heights[yp * size + x] - heights[ym * size + x]) * strength;
+
+      let nx = -dx;
+      let ny = -dy;
+      let nz = 1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+
+      const idx = (y * size + x) * 4;
+      data[idx + 0] = Math.round((nx * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class WaterSystem {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
@@ -55,12 +136,16 @@ export class WaterSystem {
     const geo = new THREE.PlaneGeometry(420, 420, 1, 1);
     geo.rotateX(-Math.PI / 2);
 
+    this.waterNormalMap = createSeamlessWaterNormalMap(256);
+    this.waterNormalMap.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+
     this.material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       uniforms: {
         ...ATMOSPHERE_UNIFORMS,
         uReflectMap: { value: this.renderTarget.texture },
+        uNormalMap: { value: this.waterNormalMap },
         uTextureMatrix: { value: this.textureMatrix },
         uTime: { value: 0 },
         uCameraPos: { value: new THREE.Vector3() },
@@ -84,6 +169,7 @@ export class WaterSystem {
       fragmentShader: /* glsl */ `
         ${SKY_COLOR_GLSL}
         uniform sampler2D uReflectMap;
+        uniform sampler2D uNormalMap;
         uniform float uTime;
         uniform vec3 uCameraPos;
         uniform vec3 uSunDir;
@@ -121,50 +207,59 @@ export class WaterSystem {
           return v;
         }
 
+        vec2 sampleNormalSlope(vec2 uv) {
+          vec3 n = texture2D(uNormalMap, uv).xyz * 2.0 - 1.0;
+          return n.xy / max(n.z, 0.25);
+        }
+
         void main() {
           vec2 xz = vWorldPos.xz;
           vec3 toCam = uCameraPos - vWorldPos;
           float dist = length(toCam);
           vec3 viewDir = toCam / max(dist, 0.0001);
-
-          // Very gentle glassy micro-waves so reflection remains calm and painterly like the reference
           float t = uTime;
-          float w1 = sin(xz.x * 0.72 + t * 0.65) * cos(xz.y * 0.62 - t * 0.48);
-          float w2 = sin(xz.x * 1.95 - xz.y * 1.35 + t * 1.1) * 0.35;
-          float w3 = (noise(xz * 0.55 + vec2(t * 0.14, -t * 0.11)) - 0.5) * 0.75;
 
-          vec2 rippleGrad = vec2(
-            cos(xz.x * 0.72 + t * 0.65) * 0.011 + w2 * 0.006,
-            -sin(xz.y * 0.62 - t * 0.48) * 0.011 + w3 * 0.008
-          );
+          // 3 counter-drifting seamless normal-map octaves for authentic, organic liquid ripples
+          mat2 rotB = mat2(0.848, 0.530, -0.530, 0.848);
+          mat2 rotC = mat2(0.616, -0.788, 0.788, 0.616);
 
-          // Dynamic expanding circular ripples from boat wake & punting pole
-          float rippleFoam = 0.0;
+          vec2 slopeA = sampleNormalSlope(xz * 0.068 + vec2(t * 0.011, -t * 0.008));
+          vec2 slopeB = sampleNormalSlope((rotB * xz) * 0.148 + vec2(-t * 0.015, t * 0.013));
+          vec2 slopeC = sampleNormalSlope((rotC * xz) * 0.340 + vec2(t * 0.022, t * 0.018));
+
+          // Fade ultra-fine capillary detail smoothly with distance so horizon stays silky
+          float nearDetail = 1.0 - smoothstep(14.0, 52.0, dist);
+          vec2 surfaceSlope = slopeA * 0.105 + slopeB * 0.072 + slopeC * (0.042 * nearDetail);
+
+          // Dynamic expanding concentric capillary ripples from boat wake & punting pole
+          float rippleCrest = 0.0;
           for (int i = 0; i < ${MAX_RIPPLES}; i++) {
             vec4 rp = uRipples[i];
             float age = t - rp.z;
-            if (age > 0.0 && age < 4.5 && rp.w > 0.001) {
+            if (age > 0.0 && age < 4.8 && rp.w > 0.001) {
               vec2 dvec = xz - rp.xy;
               float r = length(dvec);
-              float radius = age * 2.25;
+              float radius = age * 2.15;
               float band = r - radius;
-              float env = exp(-band * band * 2.6) * exp(-age * 0.92) * rp.w;
-              float wave = sin(band * 11.0);
+              // Soft multi-ring damped capillary wave train (2-3 delicate concentric rings)
+              float env = exp(-band * band * 1.45) * exp(-age * 0.86) * rp.w;
+              float wave = sin(band * 13.5);
               vec2 dir = dvec / max(r, 0.001);
-              rippleGrad += dir * wave * env * 0.095;
-              rippleFoam += max(0.0, wave) * env * 0.16;
+              surfaceSlope += dir * wave * env * 0.34;
+              rippleCrest += smoothstep(0.25, 1.0, wave) * env * 0.22;
             }
           }
 
-          // Sample softened planar reflection with slightly wider ripple breakup (less mirror-like)
+          vec3 normal = normalize(vec3(-surfaceSlope.x, 1.0, -surfaceSlope.y));
+
+          // Sample softened planar reflection broken up naturally by the multi-scale water ripples
           vec4 projUv = vReflectUv;
           vec2 uv = projUv.xy / max(projUv.w, 0.0001);
-          float distAtten = clamp(1.0 - dist * 0.006, 0.25, 1.0);
-          vec2 distortedUv = uv + rippleGrad * (0.68 + 0.62 * distAtten);
+          float distAtten = clamp(1.0 - dist * 0.0055, 0.25, 1.0);
+          vec2 distortedUv = uv + surfaceSlope * (0.20 + 0.18 * distAtten);
           distortedUv = clamp(distortedUv, vec2(0.004), vec2(0.996));
 
-          // Soft 3-tap blur so reflections look silky and diffuse rather than sharp chrome
-          vec2 blurOff = vec2(0.0032, 0.0045);
+          vec2 blurOff = vec2(0.0030, 0.0042);
           vec3 reflColor = (
             texture2D(uReflectMap, distortedUv).rgb * 0.50 +
             texture2D(uReflectMap, clamp(distortedUv + blurOff, vec2(0.003), vec2(0.997))).rgb * 0.25 +
@@ -172,42 +267,54 @@ export class WaterSystem {
           );
           reflColor *= vec3(0.54, 0.62, 0.70);
 
-          // Deep midnight jade-indigo water body in linear space with subtle underwater moss variation
-          float mossNoise = fbm(xz * 0.11 + vec2(3.1, 7.4));
-          float fineMoss = fbm(xz * 0.38 - vec2(1.7, 4.2));
-          vec3 deepWater = vec3(0.005, 0.013, 0.020);
-          vec3 shallowMoss = vec3(0.014, 0.030, 0.026);
-          vec3 murkyTint = vec3(0.024, 0.034, 0.028);
+          // Rich organic midnight water body: deep jade-indigo + submerged mossy patches + silky current caustics
+          float mossMacro = fbm(xz * 0.095 + vec2(3.1, 7.4));
+          float mossFine = fbm(xz * 0.34 - vec2(1.7, 4.2));
+          float currentA = noise(xz * 0.26 + surfaceSlope * 1.8 + vec2(t * 0.04, -t * 0.03));
+          float currentB = noise((rotB * xz) * 0.36 - surfaceSlope * 1.4 - vec2(t * 0.035, t * 0.045));
+          float silkVeins = pow(1.0 - abs(currentA - currentB), 5.0) * (0.45 + 0.55 * nearDetail);
 
-          vec3 waterBody = mix(deepWater, shallowMoss, smoothstep(0.32, 0.74, mossNoise));
-          waterBody = mix(waterBody, murkyTint, smoothstep(0.55, 0.84, mossNoise * fineMoss * 1.45) * 0.58);
+          vec3 deepWater = vec3(0.004, 0.012, 0.019);
+          vec3 shallowMoss = vec3(0.013, 0.029, 0.025);
+          vec3 murkyTint = vec3(0.023, 0.033, 0.027);
+          vec3 causticTint = vec3(0.030, 0.056, 0.070);
 
-          // Subtler, calmer Fresnel reflectivity (soft velvet water instead of hard mirror)
-          vec3 normal = normalize(vec3(-rippleGrad.x * 7.5, 1.0, -rippleGrad.y * 7.5));
+          vec3 waterBody = mix(deepWater, shallowMoss, smoothstep(0.32, 0.74, mossMacro));
+          waterBody = mix(waterBody, murkyTint, smoothstep(0.54, 0.84, mossMacro * mossFine * 1.48) * 0.58);
+          waterBody += causticTint * silkVeins * 0.55;
+
+          // Subtle sky-facing liquid sheen across wave slopes so ripples are always gently readable
+          float slopeSheen = clamp(length(surfaceSlope) * 1.65, 0.0, 1.0);
+          waterBody += vec3(0.014, 0.026, 0.036) * slopeSheen * (0.4 + 0.6 * nearDetail);
+
+          // Calm velvet Fresnel reflectivity (balanced, not mirror-chrome)
           float ndotv = max(dot(normal, viewDir), 0.0);
-          float fresnel = 0.09 + 0.36 * pow(1.0 - ndotv, 2.6);
+          float fresnel = 0.09 + 0.37 * pow(1.0 - ndotv, 2.5);
 
           vec3 col = mix(waterBody, reflColor, fresnel);
 
-          // Delicate silvery-blue moonpath shimmer
+          // Organic broken silvery-blue moonpath glints across the liquid ripples
           vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
-          float moonSpecTight = pow(max(dot(normal, halfVec), 0.0), 120.0) * 0.34;
-          float moonSpecBroad = pow(max(dot(normal, halfVec), 0.0), 28.0) * 0.07;
-          col += vec3(0.62, 0.78, 0.96) * (moonSpecTight + moonSpecBroad);
+          float ndoth = max(dot(normal, halfVec), 0.0);
+          float moonSparkle = pow(ndoth, 180.0) * 0.62;
+          float moonSheen = pow(ndoth, 34.0) * 0.09;
+          col += vec3(0.68, 0.84, 1.0) * (moonSparkle + moonSheen);
 
-          // Soft warm candle-glow pool from the boat's Hội An silk lantern (toned down from mirror-bright)
+          // Warm Hội An lantern candlelight breaking organically across individual water ripples
           if (uLanternIntensity > 0.01) {
             vec3 toLantern = uLanternPos - vWorldPos;
             float lDist = length(toLantern);
             vec3 lDir = toLantern / max(lDist, 0.001);
             vec3 lHalf = normalize(lDir + viewDir);
-            float lSpec = pow(max(dot(normal, lHalf), 0.0), 26.0);
-            float lAtten = 1.0 / (1.0 + lDist * lDist * 0.19);
-            col += vec3(1.0, 0.46, 0.14) * (lSpec * 0.48 + 0.085) * lAtten * uLanternIntensity;
+            float lNdoth = max(dot(normal, lHalf), 0.0);
+            float lGlint = pow(lNdoth, 64.0) * 0.68;
+            float lBroad = pow(lNdoth, 14.0) * 0.14;
+            float lAtten = 1.0 / (1.0 + lDist * lDist * 0.17);
+            col += vec3(1.0, 0.48, 0.15) * (lGlint + lBroad + 0.05) * lAtten * uLanternIntensity;
           }
 
-          // Subtle moonlit silver highlight on fresh pole/wake ripple crests
-          col += vec3(0.24, 0.38, 0.50) * rippleFoam;
+          // Delicate silvery-blue highlights catching expanding pole & boat wake crests
+          col += vec3(0.28, 0.44, 0.56) * rippleCrest;
 
           // Sky-matched linear aerial fog so distant water merges 100% seamlessly into the horizon & trees
           vec3 rayDir = normalize(vWorldPos - uCameraPos);
@@ -215,9 +322,12 @@ export class WaterSystem {
           float fogFactor = computeAerialFogFactor(vWorldPos, uCameraPos);
           col = mix(col, horizonFogCol, fogFactor);
 
-          // Slightly transparent near-field water (revealing glowing fish & submerged roots beneath)
-          // smoothly becoming fully opaque at shallow grazing angles and in distant fog
-          float waterAlpha = clamp(mix(0.62, 0.94, pow(1.0 - ndotv, 1.5)) + fogFactor * 0.55 + rippleFoam * 0.25, 0.60, 1.0);
+          // Slightly transparent near-field water smoothly becoming opaque at grazing angles & in fog
+          float waterAlpha = clamp(
+            mix(0.64, 0.94, pow(1.0 - ndotv, 1.5)) + fogFactor * 0.55 + rippleCrest * 0.25,
+            0.62,
+            1.0
+          );
 
           gl_FragColor = vec4(col, waterAlpha);
           #include <tonemapping_fragment>
