@@ -1,11 +1,10 @@
-import { VietnameseMusicLoop } from './VietnameseMusic.js';
-
 export class AmbientAudio {
   constructor() {
     this.ctx = null;
     this.masterGain = null;
     this.delayNode = null;
-    this.music = null;
+    this.musicEl = null;
+    this.musicGain = null;
     this.musicEnabled = true;
     this.enabled = false;
     this.userMuted = false;
@@ -62,15 +61,32 @@ export class AmbientAudio {
       this._createSpaceEcho();
       this._startNightWindAndWaterBed();
       this._startReactiveMovementWaterBus();
-      this.music = new VietnameseMusicLoop(this.ctx, this.masterGain, this.echoSend);
-      this.music.setEnabled(this.musicEnabled);
-      this.music.start();
+      this._initMusicTrack();
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
     }
     this.enabled = true;
     this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.9);
+    if (this.musicEl && this.musicEnabled) {
+      this.musicEl.play().catch(() => {});
+      this.musicGain.gain.setTargetAtTime(0.78, this.ctx.currentTime, 1.1);
+    }
+  }
+
+  _initMusicTrack() {
+    const audioEl = new Audio('./audio/song-hoa-loop.mp3');
+    audioEl.loop = true;
+    audioEl.preload = 'auto';
+    audioEl.crossOrigin = 'anonymous';
+
+    const source = this.ctx.createMediaElementSource(audioEl);
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = 0.0;
+
+    source.connect(this.musicGain);
+    this.musicGain.connect(this.masterGain);
+    this.musicEl = audioEl;
   }
 
   setVolume(norm) {
@@ -82,8 +98,13 @@ export class AmbientAudio {
 
   toggleMusic() {
     this.musicEnabled = !this.musicEnabled;
-    if (this.music) {
-      this.music.setEnabled(this.musicEnabled);
+    if (this.ctx && this.musicGain && this.musicEl) {
+      if (this.musicEnabled && this.enabled) {
+        this.musicEl.play().catch(() => {});
+        this.musicGain.gain.setTargetAtTime(0.78, this.ctx.currentTime, 0.5);
+      } else {
+        this.musicGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.4);
+      }
     }
     return this.musicEnabled;
   }
@@ -92,6 +113,9 @@ export class AmbientAudio {
     this.enabled = false;
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.35);
+    }
+    if (this.musicEl) {
+      this.musicEl.pause();
     }
   }
 
@@ -191,7 +215,7 @@ export class AmbientAudio {
     lakeGain.connect(this.masterGain);
     lakeSrc.start();
 
-    // 3. Soft, airy midnight drone (warm D2 / A2 fifth humming faintly in the mist)
+    // 3. Very subtle low water-resonance bed (kept gentle so the MP3 track's harmonics stay pure)
     const droneFreqs = [73.42, 110.0];
     for (const f of droneFreqs) {
       const osc = this.ctx.createOscillator();
@@ -199,12 +223,12 @@ export class AmbientAudio {
       osc.frequency.value = f;
 
       const g = this.ctx.createGain();
-      g.gain.value = 0.024;
+      g.gain.value = 0.007;
 
       const lfo = this.ctx.createOscillator();
       const lg = this.ctx.createGain();
       lfo.frequency.value = 0.06 + Math.random() * 0.04;
-      lg.gain.value = 0.012;
+      lg.gain.value = 0.003;
       lfo.connect(lg);
       lg.connect(g.gain);
       lfo.start();
