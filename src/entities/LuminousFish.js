@@ -143,19 +143,18 @@ export class LuminousFishSystem {
       const bodyMat = new THREE.MeshStandardMaterial({
         color: p.bodyColor,
         emissive: new THREE.Color(p.bodyEmissive),
-        emissiveIntensity: 1.45,
-        roughness: 0.32,
-        metalness: 0.08
+        emissiveIntensity: 1.95,
+        roughness: 0.3,
+        metalness: 0.06
       });
       applyAtmosphericFog(bodyMat);
 
+      // Opaque glowing fins ensure clean depth-sorting underneath the translucent water plane
       const finMat = new THREE.MeshStandardMaterial({
         color: p.finColor,
         emissive: new THREE.Color(p.finEmissive),
-        emissiveIntensity: 1.25,
-        roughness: 0.45,
-        transparent: true,
-        opacity: 0.86,
+        emissiveIntensity: 1.65,
+        roughness: 0.42,
         side: THREE.DoubleSide
       });
       applyAtmosphericFog(finMat);
@@ -166,7 +165,7 @@ export class LuminousFishSystem {
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        opacity: 0.65
+        opacity: 0.55
       });
 
       return { bodyMat, finMat, glowMat };
@@ -263,12 +262,13 @@ export class LuminousFishSystem {
       const parts = this._createFishMesh(variantIndex, scale);
 
       const angle = (i / count) * Math.PI * 2 + Math.random() * 0.6;
-      const dist = 6 + Math.random() * 26;
+      const dist = 5 + Math.random() * 24;
       const x = Math.cos(angle) * dist;
       const z = Math.sin(angle) * dist;
       const heading = Math.random() * Math.PI * 2;
+      const swimDepth = -(0.32 + Math.random() * 0.46);
 
-      parts.root.position.set(x, 0.025, z);
+      parts.root.position.set(x, swimDepth, z);
       parts.root.rotation.y = heading;
       this.root.add(parts.root);
 
@@ -276,6 +276,8 @@ export class LuminousFishSystem {
         ...parts,
         x,
         z,
+        y: swimDepth,
+        swimDepth,
         heading,
         turnRate: (Math.random() - 0.5) * 0.7,
         turnTimer: 1.5 + Math.random() * 3.5,
@@ -286,66 +288,78 @@ export class LuminousFishSystem {
         // Jumping state
         jumping: false,
         jumpT: 0,
-        jumpDuration: 1.15,
-        jumpHeight: 1.65,
-        jumpSpeed: 3.1
+        jumpDuration: 1.22,
+        jumpHeight: 1.75,
+        jumpSpeed: 3.1,
+        wasAboveWater: false
       });
     }
   }
 
-  _triggerFishJump(fish, time, boatPos, waterSystem, audioSystem) {
+  _triggerFishJump(fish) {
     fish.jumping = true;
     fish.jumpT = 0;
-    fish.jumpDuration = 0.98 + Math.random() * 0.36;
-    fish.jumpHeight = 1.25 + Math.random() * 1.05;
+    fish.jumpDuration = 1.08 + Math.random() * 0.36;
+    fish.jumpHeight = 1.35 + Math.random() * 1.05;
     fish.jumpSpeed = 2.6 + Math.random() * 1.1;
+    fish.wasAboveWater = false;
+  }
 
-    this._spawnSplash(fish.x, fish.z, 10, 0.9);
+  _emitSurfaceBreak(fish, time, boatPos, waterSystem, audioSystem, strength = 0.9) {
+    this._spawnSplash(fish.x, fish.z, strength > 0.9 ? 13 : 10, strength);
     if (waterSystem) {
-      waterSystem.addRipple(fish.x, fish.z, time, 0.85);
+      waterSystem.addRipple(fish.x, fish.z, time, strength);
     }
     if (audioSystem && boatPos) {
       const dist = Math.hypot(fish.x - boatPos.x, fish.z - boatPos.z);
       if (dist < 32) {
         const proximity = Math.max(0.25, 1.0 - dist / 34);
-        audioSystem.playFishJump(proximity * 0.75);
+        audioSystem.playFishJump(proximity * strength);
       }
     }
   }
 
   update(dt, time, boatPos, waterSystem, audioSystem) {
-    // Periodically pick a nearby swimming fish to leap gracefully out of the water!
+    // Periodically pick a nearby underwater fish to breach and leap gracefully out of the water!
     this.nextJumpCooldown -= dt;
     if (this.nextJumpCooldown <= 0 && boatPos) {
       this.nextJumpCooldown = 2.6 + Math.random() * 3.8;
       const candidates = this.fishList.filter((f) => {
         if (f.jumping) return false;
         const d = Math.hypot(f.x - boatPos.x, f.z - boatPos.z);
-        return d > 4.5 && d < 27.0;
+        return d > 4.2 && d < 27.0;
       });
       if (candidates.length > 0) {
         const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-        this._triggerFishJump(chosen, time, boatPos, waterSystem, audioSystem);
+        this._triggerFishJump(chosen);
       }
     }
 
     for (const f of this.fishList) {
       if (f.jumping) {
-        // Graceful parabolic leap arc out of the dark water!
+        // Parabolic breach arc starting from underwater swimDepth -> high into air -> diving back underwater!
         f.jumpT += dt / f.jumpDuration;
         const t = Math.min(1, f.jumpT);
 
-        // Horizontal glide along heading (-sin, -cos)
         const fwdX = -Math.sin(f.heading);
         const fwdZ = -Math.cos(f.heading);
         f.x += fwdX * f.jumpSpeed * dt;
         f.z += fwdZ * f.jumpSpeed * dt;
 
-        // Parabolic height y(t) = 4 * H * t * (1 - t)
-        const y = 4.0 * f.jumpHeight * t * (1.0 - t);
-        // Pitch nose smoothly along tangent dy/dt = 4 * H * (1 - 2t)
-        const dy = 4.0 * f.jumpHeight * (1.0 - 2.0 * t);
+        const totalAmp = f.jumpHeight - f.swimDepth;
+        const y = f.swimDepth + 4.0 * totalAmp * t * (1.0 - t);
+        const dy = 4.0 * totalAmp * (1.0 - 2.0 * t);
         const pitch = Math.atan2(dy, f.jumpSpeed * f.jumpDuration);
+
+        // Trigger ripple + splash droplets + sound at exact moment the fish breaks OUT of & BACK INTO y = 0!
+        const aboveWater = y > 0.0;
+        if (aboveWater && !f.wasAboveWater) {
+          this._emitSurfaceBreak(f, time, boatPos, waterSystem, audioSystem, 0.85);
+        } else if (!aboveWater && f.wasAboveWater) {
+          this._emitSurfaceBreak(f, time, boatPos, waterSystem, audioSystem, 0.98);
+        }
+        f.wasAboveWater = aboveWater;
+        f.y = y;
 
         f.root.position.set(f.x, y, f.z);
         f.root.rotation.y = f.heading;
@@ -356,47 +370,35 @@ export class LuminousFishSystem {
         f.tailPivot.rotation.y = Math.sin(time * 24.0 + f.phase) * 0.55;
         f.leftFin.rotation.z = 0.45 + Math.sin(time * 18.0 + f.phase) * 0.15;
         f.rightFin.rotation.z = -0.45 - Math.sin(time * 18.0 + f.phase) * 0.15;
-        f.glow.material.opacity = 0.85;
+        f.glow.material.opacity = aboveWater ? 0.88 : 0.48;
 
         if (f.jumpT >= 1.0) {
-          // Graceful dive splashdown back into the midnight water!
           f.jumping = false;
+          f.wasAboveWater = false;
           f.bodyGroup.rotation.set(0, 0, 0);
-          this._spawnSplash(f.x, f.z, 13, 1.05);
-          if (waterSystem) {
-            waterSystem.addRipple(f.x, f.z, time, 0.95);
-          }
-          if (audioSystem && boatPos) {
-            const dist = Math.hypot(f.x - boatPos.x, f.z - boatPos.z);
-            if (dist < 32) {
-              const proximity = Math.max(0.25, 1.0 - dist / 34);
-              audioSystem.playFishJump(proximity * 0.9);
-            }
-          }
         }
       } else {
-        // Serene meandering swim right at the dark surface film
+        // Serene meandering swim genuinely UNDERNEATH the translucent midnight water
         f.turnTimer -= dt;
         if (f.turnTimer <= 0) {
           f.turnTimer = 1.6 + Math.random() * 3.4;
           f.turnRate = (Math.random() - 0.5) * 0.9;
         }
 
-        // Gently curve away if getting right on top of the wooden sampan hull
+        // Gently curve around the sampan hull (can glide gracefully close by underneath!)
         if (boatPos) {
           const dx = f.x - boatPos.x;
           const dz = f.z - boatPos.z;
           const dist = Math.hypot(dx, dz);
-          if (dist < 3.6 && dist > 0.01) {
+          if (dist < 2.6 && dist > 0.01) {
             const awayAngle = Math.atan2(-dx, -dz);
             let diff = awayAngle - f.heading;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
-            f.heading += diff * Math.min(1, dt * 2.4);
+            f.heading += diff * Math.min(1, dt * 2.2);
           } else if (dist > this.areaRadius) {
-            // Smoothly respawn/wrap far-behind fish ahead around the boat so waters stay lively forever
             const a = Math.random() * Math.PI * 2;
-            const r = 14 + Math.random() * 20;
+            const r = 12 + Math.random() * 20;
             f.x = boatPos.x + Math.cos(a) * r;
             f.z = boatPos.z + Math.sin(a) * r;
             f.heading = Math.random() * Math.PI * 2;
@@ -409,26 +411,27 @@ export class LuminousFishSystem {
         f.x += fwdX * f.speed * dt;
         f.z += fwdZ * f.speed * dt;
 
-        // Skim softly at the water surface with gentle dorsal rise/dip
-        const surfY = 0.012 + Math.sin(time * 2.2 + f.phase) * 0.022;
-        f.root.position.set(f.x, surfY, f.z);
+        // Glide smoothly underneath the translucent water surface
+        const depthY = f.swimDepth + Math.sin(time * 1.45 + f.phase) * 0.08;
+        f.y = depthY;
+        f.root.position.set(f.x, depthY, f.z);
         f.root.rotation.y = f.heading;
 
         // Fluid sinusoidal swimming tail & subtle body sway
         const wag = Math.sin(time * (6.2 + f.speed * 2.2) + f.phase);
         f.tailPivot.rotation.y = wag * 0.44;
         f.bodyGroup.rotation.y = -wag * 0.09;
-        f.bodyGroup.rotation.x = Math.cos(time * 2.2 + f.phase) * 0.06;
+        f.bodyGroup.rotation.x = Math.cos(time * 1.45 + f.phase) * 0.05;
         f.leftFin.rotation.z = 0.25 + wag * 0.08;
         f.rightFin.rotation.z = -0.25 - wag * 0.08;
-        f.glow.material.opacity = 0.56 + 0.14 * Math.sin(time * 2.8 + f.phase);
+        f.glow.material.opacity = 0.44 + 0.12 * Math.sin(time * 2.6 + f.phase);
 
-        // Occasional delicate swimming surface ripple when near the boat
+        // Occasional delicate surface disturbance when a shallow fish glides right beneath the film
         f.rippleTimer -= dt;
         if (f.rippleTimer <= 0 && waterSystem && boatPos) {
-          f.rippleTimer = 1.4 + Math.random() * 1.8;
-          if (Math.hypot(f.x - boatPos.x, f.z - boatPos.z) < 22) {
-            waterSystem.addRipple(f.x, f.z, time, 0.26);
+          f.rippleTimer = 2.0 + Math.random() * 2.4;
+          if (depthY > -0.45 && Math.hypot(f.x - boatPos.x, f.z - boatPos.z) < 20) {
+            waterSystem.addRipple(f.x, f.z, time, 0.20);
           }
         }
       }

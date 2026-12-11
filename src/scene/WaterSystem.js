@@ -40,11 +40,24 @@ export class WaterSystem {
   }
 
   _createWaterMesh() {
+    // Dark murky underwater lakebed so translucent water shows shadowy depth & submerged roots/fish
+    const bedGeo = new THREE.PlaneGeometry(420, 420, 1, 1);
+    bedGeo.rotateX(-Math.PI / 2);
+    const bedMat = new THREE.MeshBasicMaterial({
+      color: 0x050e14,
+      fog: false
+    });
+    this.lakebedMesh = new THREE.Mesh(bedGeo, bedMat);
+    this.lakebedMesh.position.y = -2.1;
+    this.lakebedMesh.renderOrder = -1;
+    this.scene.add(this.lakebedMesh);
+
     const geo = new THREE.PlaneGeometry(420, 420, 1, 1);
     geo.rotateX(-Math.PI / 2);
 
     this.material = new THREE.ShaderMaterial({
-      transparent: false,
+      transparent: true,
+      depthWrite: false,
       uniforms: {
         ...ATMOSPHERE_UNIFORMS,
         uReflectMap: { value: this.renderTarget.texture },
@@ -202,7 +215,11 @@ export class WaterSystem {
           float fogFactor = computeAerialFogFactor(vWorldPos, uCameraPos);
           col = mix(col, horizonFogCol, fogFactor);
 
-          gl_FragColor = vec4(col, 1.0);
+          // Slightly transparent near-field water (revealing glowing fish & submerged roots beneath)
+          // smoothly becoming fully opaque at shallow grazing angles and in distant fog
+          float waterAlpha = clamp(mix(0.62, 0.94, pow(1.0 - ndotv, 1.5)) + fogFactor * 0.55 + rippleFoam * 0.25, 0.60, 1.0);
+
+          gl_FragColor = vec4(col, waterAlpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -229,6 +246,10 @@ export class WaterSystem {
   update(time, focusPos, lanternPos, lanternIntensity) {
     this.mesh.position.x = focusPos.x;
     this.mesh.position.z = focusPos.z;
+    if (this.lakebedMesh) {
+      this.lakebedMesh.position.x = focusPos.x;
+      this.lakebedMesh.position.z = focusPos.z;
+    }
     this.material.uniforms.uTime.value = time;
     this.material.uniforms.uCameraPos.value.copy(this.camera.position);
     if (lanternPos) {
@@ -313,6 +334,7 @@ export class WaterSystem {
     const currentShadowAutoUpdate = this.renderer.shadowMap.autoUpdate;
 
     this.mesh.visible = false;
+    if (this.lakebedMesh) this.lakebedMesh.visible = false;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setRenderTarget(this.renderTarget);
     this.renderer.state.buffers.depth.setMask(true);
@@ -322,5 +344,6 @@ export class WaterSystem {
     this.renderer.shadowMap.autoUpdate = currentShadowAutoUpdate;
     this.renderer.setRenderTarget(currentRenderTarget);
     this.mesh.visible = true;
+    if (this.lakebedMesh) this.lakebedMesh.visible = true;
   }
 }
