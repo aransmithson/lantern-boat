@@ -9,6 +9,18 @@ import { CameraController } from './scene/CameraController.js';
 import { AmbientAudio } from './audio/AmbientAudio.js';
 
 const canvas = document.getElementById('game-canvas');
+const loadingScreen = document.getElementById('loading-screen');
+const loadingBarFill = document.getElementById('loading-bar-fill');
+const loadingStatus = document.getElementById('loading-status');
+
+function setLoadingProgress(percent, text) {
+  if (loadingBarFill) loadingBarFill.style.width = `${percent}%`;
+  if (loadingStatus && text) loadingStatus.textContent = text;
+}
+
+function nextFrame() {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+}
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -32,15 +44,15 @@ const camera = new THREE.PerspectiveCamera(
   360
 );
 
-// Core subsystems
-const atmosphere = new Atmosphere(scene);
-const water = new WaterSystem(renderer, scene, camera);
+// Core subsystems (initialized asynchronously in stages so the loading screen animates smoothly)
+let atmosphere;
+let water;
 let worldSeed = 2026;
-const world = new ProceduralWorld(scene, worldSeed);
-const shrines = new SubmergedShrineSystem(scene, worldSeed);
-const floatingLanterns = new FloatingLanternSystem(scene);
-const boat = new BoatAndBoatman(scene);
-const cameraController = new CameraController(camera, canvas);
+let world;
+let shrines;
+let floatingLanterns;
+let boat;
+let cameraController;
 const audio = new AmbientAudio();
 
 // Game mode: 'title' (boatman rows smoothly on autopilot) or 'playing'
@@ -116,6 +128,7 @@ function showToast(text) {
 }
 
 function syncSettingsUI() {
+  if (!cameraController || !boat) return;
   const soundOn = audio.enabled || !audio.userMuted;
   btnSound.textContent = `Sound: ${audio.enabled ? 'On' : 'Off'}`;
   btnSound.classList.toggle('active', audio.enabled);
@@ -153,6 +166,7 @@ function toggleSound() {
 }
 
 function toggleQuality() {
+  if (!water) return;
   highQuality = !highQuality;
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -408,9 +422,9 @@ window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
   camera.aspect = w / h;
-  cameraController.updateResponsiveFov();
+  if (cameraController) cameraController.updateResponsiveFov();
   renderer.setSize(w, h);
-  water.resize(w, h, highQuality ? 0.65 : 0.42);
+  if (water) water.resize(w, h, highQuality ? 0.65 : 0.42);
 });
 
 /**
@@ -448,11 +462,6 @@ function computeTitleAutopilotInput(time, allColliders) {
     brake: false
   };
 }
-
-// Initialize UI sync and welcome ripple
-audio.setVolume(0.7);
-syncSettingsUI();
-water.addRipple(-0.8, 1.5, 0.0, 0.35);
 
 const clock = new THREE.Clock();
 
@@ -534,4 +543,46 @@ function animate() {
   strokeStateLabel.textContent = boat.stateLabel;
 }
 
-animate();
+async function boot() {
+  setLoadingProgress(18, 'Gathering moonlit mist & stars…');
+  await nextFrame();
+  atmosphere = new Atmosphere(scene);
+  water = new WaterSystem(renderer, scene, camera);
+
+  setLoadingProgress(48, 'Growing the flooded blossom forest…');
+  await nextFrame();
+  world = new ProceduralWorld(scene, worldSeed);
+  shrines = new SubmergedShrineSystem(scene, worldSeed);
+
+  setLoadingProgress(76, 'Crafting the sampan & silk lantern…');
+  await nextFrame();
+  floatingLanterns = new FloatingLanternSystem(scene);
+  boat = new BoatAndBoatman(scene);
+  cameraController = new CameraController(camera, canvas);
+
+  setLoadingProgress(94, 'Warming the night reflections…');
+  await nextFrame();
+  audio.setVolume(0.7);
+  syncSettingsUI();
+  water.addRipple(-0.8, 1.5, 0.0, 0.35);
+
+  // Pre-warm camera, shaders, and first reflection frame behind the loading veil
+  cameraController.update(0.016, boat);
+  water.update(0, boat.position, boat.getLanternWorldPosition(), 1.0);
+  renderer.compile(scene, camera);
+  water.renderReflection();
+  renderer.render(scene, camera);
+
+  setLoadingProgress(100, 'Ready to drift');
+  await nextFrame();
+
+  clock.start();
+  animate();
+
+  // Smoothly dissolve loading screen into the live rowing Title Screen
+  setTimeout(() => {
+    if (loadingScreen) loadingScreen.classList.add('done');
+  }, 260);
+}
+
+boot();

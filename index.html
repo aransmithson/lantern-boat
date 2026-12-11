@@ -13,6 +13,26 @@
   <body>
     <canvas id="game-canvas"></canvas>
 
+    <!-- Atmospheric Loading Screen (visible immediately on first paint) -->
+    <div id="loading-screen" aria-live="polite">
+      <div class="loading-glow"></div>
+      <div class="loading-inner">
+        <div class="loading-lantern" aria-hidden="true">
+          <div class="ll-cord"></div>
+          <div class="ll-cap"></div>
+          <div class="ll-body"></div>
+          <div class="ll-cap bot"></div>
+          <div class="ll-tassel"></div>
+        </div>
+        <div class="loading-sub">RỪNG HOA NƯỚC</div>
+        <div class="loading-title">Lantern Boat</div>
+        <div class="loading-bar-track">
+          <div id="loading-bar-fill"></div>
+        </div>
+        <div id="loading-status">Gathering moonlit mist &amp; stars…</div>
+      </div>
+    </div>
+
     <!-- Live Title Screen Overlay -->
     <div id="title-screen" class="active">
       <div class="title-vignette"></div>
