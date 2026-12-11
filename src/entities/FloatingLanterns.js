@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const MAX_SKY_LANTERNS = 64;
-const MAX_ACTIVE_LIGHTS = 5;
+const POOLED_SKY_LIGHTS = 3;
 
 function createSkyLanternPaperTexture() {
   const w = 256;
@@ -104,6 +104,41 @@ export class FloatingLanternSystem {
     this.totalReleased = 0;
 
     this._createSharedAssets();
+    this._createLightPool();
+  }
+
+  /**
+   * Pre-allocates a fixed pool of PointLights at startup so NUM_POINT_LIGHTS
+   * never changes mid-game (preventing Three.js full-scene shader recompilation stutters!).
+   */
+  _createLightPool() {
+    this.lightPool = [];
+    for (let i = 0; i < POOLED_SKY_LIGHTS; i++) {
+      const light = new THREE.PointLight(0xff9c40, 0, 12, 1.5);
+      light.position.set(0, -50, 0);
+      this.scene.add(light);
+      this.lightPool.push({ light, owner: null });
+    }
+    this.nextLightSlot = 0;
+  }
+
+  _assignPooledLight(lantern) {
+    const slot = this.lightPool[this.nextLightSlot];
+    this.nextLightSlot = (this.nextLightSlot + 1) % this.lightPool.length;
+    if (slot.owner) {
+      slot.owner.lightSlot = null;
+    }
+    slot.owner = lantern;
+    slot.light.intensity = 0;
+    lantern.lightSlot = slot;
+  }
+
+  _releasePooledLight(lantern) {
+    if (lantern.lightSlot) {
+      lantern.lightSlot.light.intensity = 0;
+      lantern.lightSlot.owner = null;
+      lantern.lightSlot = null;
+    }
   }
 
   _createSharedAssets() {
@@ -191,43 +226,33 @@ export class FloatingLanternSystem {
     group.position.set(spawnX, spawnY, spawnZ);
     group.scale.setScalar(0.25);
 
-    // Warm point light on newest lanterns illuminating boatman, hat, and nearby canopies as they rise!
-    const light = new THREE.PointLight(0xff9c40, 2.6, 12, 1.5);
-    light.position.set(0, 0.16, 0);
-    group.add(light);
-
     this.root.add(group);
 
     // Gentle forward drift matching boat momentum + soft upward night breeze
     const breezeAngle = Math.random() * Math.PI * 2;
     const driftSpeed = 0.22 + Math.random() * 0.32;
 
-    this.lanterns.push({
+    const lantern = {
       group,
       flame,
       halo,
-      light,
+      lightSlot: null,
       vx: boat.velocity.x * 0.28 + Math.cos(breezeAngle) * driftSpeed,
       vy: 0.95 + Math.random() * 0.45,
       vz: boat.velocity.z * 0.28 + Math.sin(breezeAngle) * driftSpeed - 0.18,
       age: 0,
       phase: Math.random() * Math.PI * 2,
       spin: (Math.random() - 0.5) * 0.35
-    });
+    };
 
+    // Assign a pre-allocated pooled PointLight (zero shader recompilation!)
+    this._assignPooledLight(lantern);
+    this.lanterns.push(lantern);
     this.totalReleased++;
-
-    // Cap active dynamic PointLights for smooth 60fps desktop & mobile performance
-    if (this.lanterns.length > MAX_ACTIVE_LIGHTS) {
-      const older = this.lanterns[this.lanterns.length - 1 - MAX_ACTIVE_LIGHTS];
-      if (older && older.light) {
-        older.group.remove(older.light);
-        older.light = null;
-      }
-    }
 
     if (this.lanterns.length > MAX_SKY_LANTERNS) {
       const oldest = this.lanterns.shift();
+      this._releasePooledLight(oldest);
       this.root.remove(oldest.group);
     }
 
@@ -244,6 +269,7 @@ export class FloatingLanternSystem {
 
   clear() {
     for (const l of this.lanterns) {
+      this._releasePooledLight(l);
       this.root.remove(l.group);
     }
     this.lanterns = [];
@@ -283,13 +309,19 @@ export class FloatingLanternSystem {
       const haloScale = (1.55 + Math.min(0.85, l.group.position.y * 0.014)) * flick * altFade;
       l.halo.scale.set(haloScale, haloScale * 1.1, 1);
 
-      if (l.light) {
+      if (l.lightSlot) {
         // Light gently fades as the lantern rises high above the boat & trees
         const heightAtten = Math.max(0, 1 - Math.max(0, l.group.position.y - 4) / 22);
-        l.light.intensity = 2.6 * flick * easedScale * heightAtten;
+        l.lightSlot.light.position.set(
+          l.group.position.x,
+          l.group.position.y + 0.16,
+          l.group.position.z
+        );
+        l.lightSlot.light.intensity = 2.6 * flick * easedScale * heightAtten;
       }
 
       if (l.group.position.y > 122) {
+        this._releasePooledLight(l);
         this.root.remove(l.group);
         this.lanterns.splice(i, 1);
       }

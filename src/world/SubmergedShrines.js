@@ -166,15 +166,30 @@ export class SubmergedShrineSystem {
 
     this.shrines = new Map();
     this.litIds = new Set();
-    this.activeLights = [];
     this.flyingEmbers = [];
     this.sparkBursts = [];
     this.colliders = [];
 
     this._createSharedMaterials();
+    this._createShrineLightPool();
     this._createSparkParticlePool();
     this._placeHeroShrine();
     this.update(0, 0, null, null, null, null);
+  }
+
+  /**
+   * Fixed pool of 4 shrine PointLights pre-added to the scene at startup so
+   * lighting a shrine never changes NUM_POINT_LIGHTS or triggers shader recompiles.
+   */
+  _createShrineLightPool() {
+    this.lightPool = [];
+    for (let i = 0; i < 4; i++) {
+      const light = new THREE.PointLight(0xff9c42, 0, 22, 1.45);
+      light.position.set(0, -50, 0);
+      this.scene.add(light);
+      this.lightPool.push({ light, owner: null });
+    }
+    this.nextLightSlot = 0;
   }
 
   _createSharedMaterials() {
@@ -295,7 +310,7 @@ export class SubmergedShrineSystem {
       lit: alreadyLit,
       lighting: false,
       litProgress: alreadyLit ? 1 : 0,
-      light: null,
+      lightSlot: null,
       phase: Math.random() * Math.PI * 2
     };
 
@@ -309,20 +324,23 @@ export class SubmergedShrineSystem {
   }
 
   _attachShrineLight(shrine) {
-    if (shrine.light) return;
-    const light = new THREE.PointLight(0xff9c42, 4.8, 22, 1.45);
-    light.position.set(0, 2.05, 0);
-    shrine.group.add(light);
-    shrine.light = light;
-    this.activeLights.push(shrine);
+    if (shrine.lightSlot) return;
+    const slot = this.lightPool[this.nextLightSlot];
+    this.nextLightSlot = (this.nextLightSlot + 1) % this.lightPool.length;
+    if (slot.owner && slot.owner !== shrine) {
+      slot.owner.lightSlot = null;
+    }
+    slot.owner = shrine;
+    slot.light.position.set(shrine.x, 2.05, shrine.z);
+    slot.light.intensity = 0;
+    shrine.lightSlot = slot;
+  }
 
-    // Cap active shrine lights to keep mobile GPU fast
-    if (this.activeLights.length > 4) {
-      const oldest = this.activeLights.shift();
-      if (oldest && oldest.light && oldest !== shrine) {
-        oldest.group.remove(oldest.light);
-        oldest.light = null;
-      }
+  _releaseShrineLight(shrine) {
+    if (shrine.lightSlot) {
+      shrine.lightSlot.light.intensity = 0;
+      shrine.lightSlot.owner = null;
+      shrine.lightSlot = null;
     }
   }
 
@@ -370,6 +388,7 @@ export class SubmergedShrineSystem {
     let removed = false;
     for (const [id, shrine] of this.shrines.entries()) {
       if (!needed.has(id)) {
+        this._releaseShrineLight(shrine);
         this.root.remove(shrine.group);
         this.shrines.delete(id);
         removed = true;
@@ -385,11 +404,11 @@ export class SubmergedShrineSystem {
   reseed(newSeed) {
     this.seed = newSeed;
     for (const s of this.shrines.values()) {
+      this._releaseShrineLight(s);
       this.root.remove(s.group);
     }
     this.shrines.clear();
     this.litIds.clear();
-    this.activeLights = [];
     for (const e of this.flyingEmbers) {
       this.scene.remove(e.sprite);
     }
@@ -444,8 +463,8 @@ export class SubmergedShrineSystem {
         }
         const flick = 1.0 + Math.sin(time * 6.4 + shrine.phase) * 0.05;
         shrine.litHalo.scale.set(4.1 * flick, 4.1 * flick, 1);
-        if (shrine.light) {
-          shrine.light.intensity = 4.6 * shrine.litProgress * flick;
+        if (shrine.lightSlot) {
+          shrine.lightSlot.light.intensity = 4.6 * shrine.litProgress * flick;
         }
       }
     }
