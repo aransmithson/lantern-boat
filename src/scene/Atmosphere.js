@@ -348,11 +348,11 @@ export class Atmosphere {
 
   _createLights() {
     // Cool moonlit night sky & dark midnight water hemisphere ambient
-    this.hemiLight = new THREE.HemisphereLight(0x52759c, 0x0b1a20, 1.0);
+    this.hemiLight = new THREE.HemisphereLight(0x789cc0, 0x12262c, 1.15);
     this.scene.add(this.hemiLight);
 
-    // Cool silvery-blue moonlight directional light aligned with the moon
-    this.sunLight = new THREE.DirectionalLight(0xb8d7ff, 1.45);
+    // Crisp silvery-moonlight directional light illuminating blossom crowns & gnarled stems
+    this.sunLight = new THREE.DirectionalLight(0xd8e8ff, 1.65);
     this.sunLight.position.copy(MOON_DIRECTION).multiplyScalar(64);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -367,9 +367,9 @@ export class Atmosphere {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Subtle enchanted rose-plum bounce fill so pink blossom umbrellas glow dreamily at night
-    this.rimLight = new THREE.DirectionalLight(0xa34f6e, 0.52);
-    this.rimLight.position.set(35, 16, 40);
+    // Rich coral-rose canopy bounce fill matching the original vibrant blossom look
+    this.rimLight = new THREE.DirectionalLight(0xd97d94, 0.78);
+    this.rimLight.position.set(35, 18, 40);
     this.scene.add(this.rimLight);
   }
 

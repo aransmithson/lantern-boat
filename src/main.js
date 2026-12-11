@@ -5,6 +5,7 @@ import { ProceduralWorld } from './world/ProceduralWorld.js';
 import { SubmergedShrineSystem } from './world/SubmergedShrines.js';
 import { BoatAndBoatman } from './entities/BoatAndBoatman.js';
 import { FloatingLanternSystem } from './entities/FloatingLanterns.js';
+import { LuminousFishSystem } from './entities/LuminousFish.js';
 import { CameraController } from './scene/CameraController.js';
 import { AmbientAudio } from './audio/AmbientAudio.js';
 
@@ -38,6 +39,7 @@ let worldSeed = 2026;
 const world = new ProceduralWorld(scene, worldSeed);
 const shrines = new SubmergedShrineSystem(scene, worldSeed);
 const floatingLanterns = new FloatingLanternSystem(scene);
+const luminousFish = new LuminousFishSystem(scene, 20);
 const boat = new BoatAndBoatman(scene);
 const cameraController = new CameraController(camera, canvas);
 const audio = new AmbientAudio();
@@ -333,8 +335,11 @@ function animate() {
     showToast(`River Shrine Awakened · ${litCount} lit`);
   });
 
-  // Drift released floating paper lotus lanterns
+  // Drift released rising sky lanterns
   floatingLanterns.update(dt, elapsed);
+
+  // Animate luminous swimming & jumping koi fish around the boat
+  luminousFish.update(dt, elapsed, boat.position, water, audio);
 
   // Update atmospheric lighting, drifting mist, fireflies, and falling blossom petals
   atmosphere.update(elapsed, dt, boat.position);

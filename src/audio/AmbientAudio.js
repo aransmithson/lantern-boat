@@ -285,6 +285,17 @@ export class AmbientAudio {
     }
   }
 
+  playFishJump(intensity = 0.65) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    // Bright delicate liquid fish-leap splash + shimmering water droplets
+    this._playWaterSplashNoise(now, 0.22, 1650, 0.14 * intensity);
+    this._playWaterSplashNoise(now + 0.03, 0.30, 2650, 0.10 * intensity);
+    this._playWaterDrop(now + 0.04, 0.055 * intensity);
+    this._playWaterDrop(now + 0.11, 0.04 * intensity);
+  }
+
   _playHullWaterLap(motion) {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;

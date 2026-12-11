@@ -37,12 +37,13 @@ export class ProceduralWorld {
     });
     applyAtmosphericFog(this.trunkMaterial);
 
+    // Restored original v1 canopy material contrast (lush coral-pink tops over deep crimson undersides)
     this.canopyCoreMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.85,
+      roughness: 0.88,
       metalness: 0.0,
-      emissive: new THREE.Color(0x6d1c3c),
-      emissiveIntensity: 0.54
+      emissive: new THREE.Color(0x3a0f1c),
+      emissiveIntensity: 0.32
     });
     applyAtmosphericFog(this.canopyCoreMaterial);
 
@@ -52,8 +53,8 @@ export class ProceduralWorld {
       vertexColors: true,
       alphaTest: 0.28,
       side: THREE.DoubleSide,
-      emissive: new THREE.Color(0x742042),
-      emissiveIntensity: 0.52
+      emissive: new THREE.Color(0x451324),
+      emissiveIntensity: 0.28
     });
 
     // Subtle wind breathing on feathery blossom fronds + unified sky-matched aerial fog
