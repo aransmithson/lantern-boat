@@ -416,7 +416,7 @@ export class SubmergedShrineSystem {
     this._placeHeroShrine();
   }
 
-  update(dt, time, boat, waterSystem, audioSystem, onShrineLit) {
+  update(dt, time, boat, waterSystem, audioSystem, onShrineLit, allowLighting = true) {
     if (boat) {
       this._streamAround(boat.position);
     }
@@ -429,7 +429,7 @@ export class SubmergedShrineSystem {
         const sc = 2.15 + 0.35 * Math.sin(time * 2.1 + shrine.phase);
         shrine.unlitHalo.scale.set(sc, sc, 1);
 
-        if (boat) {
+        if (boat && allowLighting) {
           const dist = Math.hypot(boat.position.x - shrine.x, boat.position.z - shrine.z);
           if (dist < 8.2) {
             // Launch a golden ember from the boat's Hội An lantern to awaken the shrine!

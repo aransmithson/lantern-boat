@@ -13,7 +13,114 @@
   <body>
     <canvas id="game-canvas"></canvas>
 
-    <div id="ui-overlay">
+    <!-- Live Title Screen Overlay -->
+    <div id="title-screen" class="active">
+      <div class="title-vignette"></div>
+      <div class="title-content">
+        <div class="title-hero">
+          <div class="hero-sub">RỪNG HOA NƯỚC</div>
+          <h1 class="hero-title">Lantern Boat</h1>
+          <p class="hero-tagline">Drift through moonlit blossom waters · Awaken the river shrines</p>
+        </div>
+
+        <nav class="title-actions" aria-label="Main Menu">
+          <button id="btn-start-journey" class="menu-btn primary">Start Journey</button>
+          <button id="btn-open-settings" class="menu-btn">Settings &amp; Controls</button>
+        </nav>
+      </div>
+    </div>
+
+    <!-- Settings & Controls Modal -->
+    <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">LANTERN BOAT</div>
+            <h2 id="settings-heading">Settings &amp; Controls</h2>
+          </div>
+          <button id="btn-close-settings-x" class="icon-close-btn" aria-label="Close settings">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <section class="settings-section">
+            <h3>Preferences</h3>
+
+            <div class="setting-row">
+              <label for="opt-sound-toggle">Ambient Soundscape</label>
+              <button id="opt-sound-toggle" class="pill-btn active">On</button>
+            </div>
+
+            <div class="setting-row">
+              <label for="opt-volume">Sound Volume <span id="opt-volume-val">70%</span></label>
+              <input id="opt-volume" type="range" min="0" max="100" value="70" />
+            </div>
+
+            <div class="setting-row">
+              <label for="opt-camera">Camera View</label>
+              <button id="opt-camera" class="pill-btn">Painterly</button>
+            </div>
+
+            <div class="setting-row">
+              <label for="opt-lantern">Bow Silk Lantern</label>
+              <button id="opt-lantern" class="pill-btn active">On</button>
+            </div>
+
+            <div class="setting-row">
+              <label for="opt-quality">Graphics Quality</label>
+              <button id="opt-quality" class="pill-btn active">High</button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>Controls</h3>
+
+            <div class="controls-grid">
+              <div class="control-item">
+                <span class="control-keys"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd></span>
+                <span class="control-desc">Punt forward &amp; back</span>
+              </div>
+              <div class="control-item">
+                <span class="control-keys"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span>
+                <span class="control-desc">Steer left &amp; right</span>
+              </div>
+              <div class="control-item">
+                <span class="control-keys"><kbd>Space</kbd></span>
+                <span class="control-desc">Gently check drift</span>
+              </div>
+              <div class="control-item">
+                <span class="control-keys"><kbd>Drag</kbd> / <kbd>Scroll</kbd></span>
+                <span class="control-desc">Orbit &amp; zoom camera</span>
+              </div>
+              <div class="control-item">
+                <span class="control-keys"><kbd>C</kbd> · <kbd>L</kbd> · <kbd>M</kbd></span>
+                <span class="control-desc">Camera · Lantern · Sound</span>
+              </div>
+              <div class="control-item">
+                <span class="control-keys"><kbd>P</kbd> · <kbd>Esc</kbd></span>
+                <span class="control-desc">Hide UI · Settings</span>
+              </div>
+              <div class="control-item">
+                <span class="control-keys">Mobile Touch</span>
+                <span class="control-desc">Left thumbstick to punt · Drag to orbit · Pinch to zoom</span>
+              </div>
+            </div>
+
+            <p class="journey-note">
+              Glide close to unlit <strong>Submerged River Shrines</strong> glowing softly in the mist to
+              awaken them and release a rising sky lantern into the stars.
+            </p>
+          </section>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-return-title" class="pill-btn" style="display: none;">Title Screen</button>
+          <button id="btn-close-settings" class="menu-btn primary compact">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-Game Minimal HUD Overlay (hidden on Title Screen) -->
+    <div id="ui-overlay" class="title-hidden">
       <header id="title-banner">
         <div class="title-sub">RỪNG HOA NƯỚC</div>
         <h1>Lantern Boat</h1>
@@ -22,8 +129,9 @@
       <div id="top-right-controls">
         <button id="btn-camera" class="pill-btn" title="Cycle Camera View (C)">View: Painterly</button>
         <button id="btn-lantern" class="pill-btn active" title="Toggle Bow Lantern (L)">Lantern: On</button>
-        <button id="btn-sound" class="pill-btn active" title="Toggle Ambient Soundscape (M)">Sound: Tap</button>
+        <button id="btn-sound" class="pill-btn active" title="Toggle Ambient Soundscape (M)">Sound: On</button>
         <button id="btn-reseed" class="pill-btn" title="Generate New Flooded Forest">New Waters</button>
+        <button id="btn-hud-settings" class="pill-btn" title="Settings & Controls (Esc)">Settings</button>
       </div>
 
       <div id="shrine-toast" aria-live="polite"></div>
@@ -50,7 +158,7 @@
           <span><kbd>W</kbd><kbd>S</kbd> Punt</span>
           <span><kbd>A</kbd><kbd>D</kbd> Steer</span>
           <span><kbd>Drag</kbd> Orbit</span>
-          <span><kbd>P</kbd> Hide UI</span>
+          <span><kbd>Esc</kbd> Settings</span>
         </div>
       </div>
     </div>

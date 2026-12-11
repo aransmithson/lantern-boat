@@ -237,9 +237,11 @@ export class WaterSystem {
     this.nextRippleIndex = (this.nextRippleIndex + 1) % MAX_RIPPLES;
   }
 
-  resize(width, height) {
-    const rtW = Math.max(256, Math.min(1024, Math.floor(width * 0.65)));
-    const rtH = Math.max(256, Math.min(1024, Math.floor(height * 0.65)));
+  resize(width, height, qualityScale = 0.65) {
+    this._qualityScale = qualityScale;
+    const maxDim = qualityScale < 0.5 ? 512 : 1024;
+    const rtW = Math.max(256, Math.min(maxDim, Math.floor(width * qualityScale)));
+    const rtH = Math.max(256, Math.min(maxDim, Math.floor(height * qualityScale)));
     this.renderTarget.setSize(rtW, rtH);
   }
 

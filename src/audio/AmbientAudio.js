@@ -5,6 +5,7 @@ export class AmbientAudio {
     this.delayNode = null;
     this.enabled = false;
     this.userMuted = false;
+    this.volume = 0.58;
 
     // Reactive water movement nodes
     this.wakeGain = null;
@@ -62,7 +63,14 @@ export class AmbientAudio {
       this.ctx.resume();
     }
     this.enabled = true;
-    this.masterGain.gain.setTargetAtTime(0.58, this.ctx.currentTime, 0.9);
+    this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.9);
+  }
+
+  setVolume(norm) {
+    this.volume = Math.max(0, Math.min(1, norm)) * 0.85;
+    if (this.enabled && this.ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08);
+    }
   }
 
   disable() {

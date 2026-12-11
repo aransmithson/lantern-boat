@@ -31,15 +31,334 @@ body {
   cursor: grabbing;
 }
 
+/* ==================== LIVE TITLE SCREEN ==================== */
+#title-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.85s ease;
+}
+
+#title-screen.active {
+  opacity: 1;
+}
+
+.title-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(8, 16, 28, 0.08) 0%, rgba(5, 11, 20, 0.56) 100%),
+    linear-gradient(to bottom, rgba(6, 13, 24, 0.42) 0%, rgba(6, 13, 24, 0.05) 36%, rgba(6, 13, 24, 0.46) 100%);
+  pointer-events: none;
+}
+
+.title-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: calc(44px + env(safe-area-inset-top)) 24px calc(52px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+
+.title-hero {
+  margin-top: 2vh;
+  text-shadow: 0 4px 28px rgba(4, 10, 18, 0.85);
+}
+
+.hero-sub {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.42em;
+  color: rgba(248, 174, 190, 0.92);
+  margin-bottom: 10px;
+}
+
+.hero-title {
+  font-size: clamp(38px, 6.2vw, 68px);
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  color: #f4f7f8;
+  text-shadow:
+    0 2px 26px rgba(6, 14, 24, 0.9),
+    0 0 40px rgba(255, 166, 98, 0.24);
+  margin-bottom: 12px;
+}
+
+.hero-tagline {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: rgba(214, 230, 238, 0.8);
+}
+
+.title-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 2vh;
+  pointer-events: none;
+}
+
+#title-screen.active .title-actions {
+  pointer-events: auto;
+}
+
+.menu-btn {
+  min-width: 224px;
+  padding: 13px 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(218, 234, 244, 0.26);
+  background: rgba(10, 20, 32, 0.56);
+  color: rgba(238, 244, 248, 0.94);
+  font-family: 'Georgia', serif;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 28px rgba(4, 9, 16, 0.45);
+  transition: transform 0.18s ease, background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.menu-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(20, 36, 52, 0.74);
+  border-color: rgba(244, 174, 190, 0.55);
+}
+
+.menu-btn:active {
+  transform: scale(0.97);
+}
+
+.menu-btn.primary {
+  background: linear-gradient(135deg, rgba(188, 74, 48, 0.78), rgba(132, 38, 52, 0.78));
+  border-color: rgba(255, 206, 146, 0.65);
+  color: #fff6e8;
+  box-shadow:
+    0 8px 30px rgba(4, 9, 16, 0.52),
+    0 0 26px rgba(255, 148, 68, 0.28);
+}
+
+.menu-btn.primary:hover {
+  background: linear-gradient(135deg, rgba(212, 88, 54, 0.9), rgba(154, 46, 62, 0.9));
+  border-color: rgba(255, 224, 176, 0.88);
+  box-shadow:
+    0 10px 32px rgba(4, 9, 16, 0.55),
+    0 0 34px rgba(255, 162, 82, 0.45);
+}
+
+.menu-btn.compact {
+  min-width: 124px;
+  padding: 9px 22px;
+  font-size: 13px;
+}
+
+/* ==================== SETTINGS & CONTROLS MODAL ==================== */
+#settings-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(5, 11, 20, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+#settings-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: rgba(11, 22, 34, 0.88);
+  border: 1px solid rgba(214, 232, 242, 0.2);
+  box-shadow: 0 24px 64px rgba(2, 6, 14, 0.72);
+  overflow: hidden;
+  transform: translateY(10px) scale(0.98);
+  transition: transform 0.28s ease;
+}
+
+#settings-modal.open .modal-card {
+  transform: translateY(0) scale(1);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid rgba(214, 232, 242, 0.12);
+}
+
+.modal-kicker {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 9.5px;
+  letter-spacing: 0.32em;
+  color: rgba(244, 167, 181, 0.82);
+  margin-bottom: 3px;
+}
+
+.modal-header h2 {
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: #f2f7f8;
+}
+
+.icon-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(214, 232, 242, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(232, 240, 244, 0.84);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.icon-close-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(244, 174, 190, 0.5);
+}
+
+.modal-body {
+  padding: 16px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-section h3 {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: rgba(244, 178, 192, 0.85);
+  margin-bottom: 10px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(214, 232, 242, 0.07);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  color: rgba(230, 239, 244, 0.9);
+}
+
+.setting-row:last-child {
+  border-bottom: none;
+}
+
+.setting-row input[type='range'] {
+  width: 140px;
+  accent-color: #e8849a;
+  cursor: pointer;
+}
+
+#opt-volume-val {
+  color: rgba(244, 178, 192, 0.85);
+  font-size: 12px;
+  margin-left: 4px;
+}
+
+.controls-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.control-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(214, 232, 242, 0.08);
+  font-size: 12px;
+}
+
+.control-keys {
+  color: #f6dde3;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.control-desc {
+  color: rgba(210, 226, 235, 0.8);
+  text-align: right;
+}
+
+.journey-note {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(164, 72, 48, 0.16);
+  border: 1px solid rgba(255, 194, 128, 0.24);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(246, 232, 214, 0.9);
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid rgba(214, 232, 242, 0.12);
+}
+
+/* ==================== IN-GAME HUD ==================== */
 #ui-overlay {
   position: fixed;
   inset: 0;
+  z-index: 10;
   pointer-events: none;
-  transition: opacity 0.6s ease;
+  transition: opacity 0.65s ease;
 }
 
-#ui-overlay.hidden-ui {
+#ui-overlay.hidden-ui,
+#ui-overlay.title-hidden {
   opacity: 0;
+}
+
+#ui-overlay.title-hidden #top-right-controls,
+#ui-overlay.title-hidden #touch-controls,
+#ui-overlay.title-hidden #joystick-zone {
+  pointer-events: none !important;
 }
 
 #title-banner {
@@ -110,17 +429,6 @@ body {
   border-color: rgba(242, 152, 171, 0.62);
   background: rgba(124, 42, 58, 0.42);
   color: #ffe8ed;
-}
-
-.pill-btn.highlight-btn {
-  border-color: rgba(255, 192, 118, 0.58);
-  background: rgba(154, 72, 36, 0.46);
-  color: #fff2dc;
-}
-
-.pill-btn.highlight-btn:hover {
-  background: rgba(188, 92, 46, 0.66);
-  border-color: rgba(255, 214, 148, 0.85);
 }
 
 /* Serene shrine awakening whisper toast */
@@ -203,45 +511,6 @@ body {
   color: rgba(214, 230, 238, 0.66);
 }
 
-#btn-mobile-release {
-  pointer-events: auto;
-  touch-action: manipulation;
-  width: 74px;
-  height: 74px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 202, 132, 0.62);
-  background: radial-gradient(circle at 40% 35%, rgba(208, 102, 54, 0.68), rgba(96, 32, 34, 0.62));
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: #fff3de;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.42), 0 0 18px rgba(255, 152, 68, 0.25);
-  cursor: pointer;
-  margin-bottom: 14px;
-  transition: transform 0.14s ease, box-shadow 0.2s ease;
-}
-
-#btn-mobile-release:active {
-  transform: scale(0.92);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), 0 0 26px rgba(255, 178, 92, 0.55);
-}
-
-.lotus-glyph {
-  font-size: 24px;
-  line-height: 1;
-}
-
-.lotus-caption {
-  font-family: system-ui, -apple-system, sans-serif;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
 #hud-bottom {
   position: absolute;
   left: calc(20px + env(safe-area-inset-left));
@@ -302,6 +571,17 @@ kbd {
 
 /* Portrait & mobile responsive layout */
 @media (max-width: 820px), (orientation: portrait) and (pointer: coarse) {
+  .title-content {
+    padding: calc(36px + env(safe-area-inset-top)) 18px calc(44px + env(safe-area-inset-bottom));
+  }
+
+  .hero-tagline {
+    font-size: 12px;
+    max-width: 280px;
+    margin: 0 auto;
+    line-height: 1.45;
+  }
+
   #title-banner {
     top: calc(12px + env(safe-area-inset-top));
     left: calc(14px + env(safe-area-inset-left));
@@ -319,17 +599,13 @@ kbd {
   #top-right-controls {
     top: calc(12px + env(safe-area-inset-top));
     right: calc(12px + env(safe-area-inset-right));
-    max-width: 58vw;
+    max-width: 60vw;
     gap: 5px;
   }
 
   .pill-btn {
     padding: 5px 9px;
     font-size: 10.5px;
-  }
-
-  #btn-release {
-    display: none; /* dedicated circular lotus button is in bottom-right thumb reach */
   }
 
   #touch-controls {
@@ -356,9 +632,18 @@ kbd {
     font-size: 12px;
     padding: 6px 14px;
   }
+
+  .control-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .control-desc {
+    text-align: left;
+  }
 }
 
-/* Always show touch controls on coarse pointer (phones/tablets) even in landscape */
 @media (pointer: coarse) {
   #touch-controls {
     display: flex;
