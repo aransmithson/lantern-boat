@@ -212,6 +212,48 @@ export class FloatingLanternSystem {
     return { group, flame, halo };
   }
 
+  releaseFromPosition(x, y, z, time, waterSystem, audioSystem) {
+    const { group, flame, halo } = this._createSkyLanternMesh();
+    group.position.set(x, y, z);
+    group.scale.setScalar(0.25);
+    this.root.add(group);
+
+    const breezeAngle = Math.random() * Math.PI * 2;
+    const driftSpeed = 0.22 + Math.random() * 0.28;
+
+    const lantern = {
+      group,
+      flame,
+      halo,
+      lightSlot: null,
+      vx: Math.cos(breezeAngle) * driftSpeed,
+      vy: 0.95 + Math.random() * 0.4,
+      vz: Math.sin(breezeAngle) * driftSpeed - 0.12,
+      age: 0,
+      phase: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 0.35
+    };
+
+    this._assignPooledLight(lantern);
+    this.lanterns.push(lantern);
+    this.totalReleased++;
+
+    if (this.lanterns.length > MAX_SKY_LANTERNS) {
+      const oldest = this.lanterns.shift();
+      this._releasePooledLight(oldest);
+      this.root.remove(oldest.group);
+    }
+
+    if (waterSystem) {
+      waterSystem.addRipple(x, z, time, 0.45);
+    }
+    if (audioSystem) {
+      audioSystem.playLanternRelease();
+    }
+
+    return this.totalReleased;
+  }
+
   releaseFromBoat(boat, time, waterSystem, audioSystem) {
     // Launch smoothly upward right above the sampan's mid-forward deck as if released by hand!
     const fwd = boat.getForwardVector();

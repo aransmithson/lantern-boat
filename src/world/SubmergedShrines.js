@@ -490,7 +490,7 @@ export class SubmergedShrineSystem {
 
         if (waterSystem) waterSystem.addRipple(e.shrine.x, e.shrine.z, time, 1.15);
         if (audioSystem) audioSystem.playShrineLit();
-        if (onShrineLit) onShrineLit(this.litIds.size);
+        if (onShrineLit) onShrineLit(this.litIds.size, e.shrine);
       }
     }
 

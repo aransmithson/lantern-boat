@@ -284,20 +284,49 @@ export class BoatAndBoatman {
       this.hullTiltGroup.add(rail);
     }
 
-    // Wooden floor planks inside bilge
-    const floorGeo = new THREE.BoxGeometry(0.68, 0.04, 3.1);
+    // Hull-contoured interior wooden floorboards (fits strictly inside curved keel & walls)
+    const floorSegs = 12;
+    const floorPos = [];
+    const floorUvs = [];
+    const floorIdx = [];
+    for (let i = 0; i <= floorSegs; i++) {
+      const u = i / floorSegs;
+      const s = THREE.MathUtils.lerp(-0.56, 0.58, u);
+      const z = s * 2.8;
+      const widthProfile = Math.pow(Math.max(0, 1 - s * s), 0.72);
+      const halfBeam = 0.62 * widthProfile;
+      const bowLift = Math.pow(Math.max(0, -s), 2.3) * 0.62;
+      const sternLift = Math.pow(Math.max(0, s), 2.4) * 0.38;
+      const gunwaleY = 0.34 + bowLift + sternLift;
+      const keelY = -0.17 + Math.pow(Math.abs(s), 2.1) * (s < 0 ? 0.96 : 0.75);
+
+      const tEdge = 0.50;
+      const edgeX = Math.pow(tEdge, 0.72) * halfBeam * 0.94;
+      const floorY = THREE.MathUtils.lerp(keelY, gunwaleY, Math.pow(tEdge, 1.55)) + 0.015;
+
+      floorPos.push(-edgeX, floorY, z, edgeX, floorY, z);
+      floorUvs.push(0, u * 3, 1, u * 3);
+      if (i < floorSegs) {
+        const a = i * 2;
+        floorIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
+    const floorGeo = new THREE.BufferGeometry();
+    floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorPos, 3));
+    floorGeo.setAttribute('uv', new THREE.Float32BufferAttribute(floorUvs, 2));
+    floorGeo.setIndex(floorIdx);
+    floorGeo.computeVertexNormals();
     const floor = new THREE.Mesh(floorGeo, this.woodTrimMat);
-    floor.position.set(0, -0.02, 0.1);
     floor.receiveShadow = true;
     this.hullTiltGroup.add(floor);
 
-    // Interior transverse hull ribs & wooden thwarts (benches)
-    const thwartPositions = [-1.15, 0.05, 1.35];
+    // Interior transverse wooden thwarts (benches) sized strictly flush inside the flared hull
+    const thwartPositions = [-1.12, 0.05, 1.32];
     for (const tz of thwartPositions) {
       const s = tz / 2.8;
-      const span = 1.15 * Math.pow(Math.max(0, 1 - s * s), 0.72);
+      const span = 0.88 * Math.pow(Math.max(0, 1 - s * s), 0.72);
       const thwart = new THREE.Mesh(
-        new THREE.BoxGeometry(span, 0.055, 0.24),
+        new THREE.BoxGeometry(span, 0.05, 0.22),
         this.woodDarkMat
       );
       thwart.position.set(0, 0.24, tz);

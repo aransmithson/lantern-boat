@@ -5,7 +5,6 @@ import { ProceduralWorld } from './world/ProceduralWorld.js';
 import { SubmergedShrineSystem } from './world/SubmergedShrines.js';
 import { BoatAndBoatman } from './entities/BoatAndBoatman.js';
 import { FloatingLanternSystem } from './entities/FloatingLanterns.js';
-import { LuminousFishSystem } from './entities/LuminousFish.js';
 import { CameraController } from './scene/CameraController.js';
 import { AmbientAudio } from './audio/AmbientAudio.js';
 
@@ -39,7 +38,6 @@ let worldSeed = 2026;
 const world = new ProceduralWorld(scene, worldSeed);
 const shrines = new SubmergedShrineSystem(scene, worldSeed);
 const floatingLanterns = new FloatingLanternSystem(scene);
-const luminousFish = new LuminousFishSystem(scene, 20);
 const boat = new BoatAndBoatman(scene);
 const cameraController = new CameraController(camera, canvas);
 const audio = new AmbientAudio();
@@ -73,12 +71,9 @@ const uiOverlay = document.getElementById('ui-overlay');
 const titleBanner = document.getElementById('title-banner');
 const distanceLabel = document.getElementById('distance-label');
 const shrinesLabel = document.getElementById('shrines-label');
-const lotusLabel = document.getElementById('lotus-label');
 const strokeStateLabel = document.getElementById('stroke-state');
 const shrineToast = document.getElementById('shrine-toast');
 
-const btnRelease = document.getElementById('btn-release');
-const btnMobileRelease = document.getElementById('btn-mobile-release');
 const btnCamera = document.getElementById('btn-camera');
 const btnLantern = document.getElementById('btn-lantern');
 const btnSound = document.getElementById('btn-sound');
@@ -125,30 +120,17 @@ function autoUnlockAudio() {
 
 let elapsed = 0;
 
-function releaseLotusLantern() {
-  autoUnlockAudio();
-  titleBanner.classList.add('faded');
-  const count = floatingLanterns.releaseFromBoat(boat, elapsed, water, audio);
-  lotusLabel.textContent = `${count} sky ${count === 1 ? 'lantern' : 'lanterns'}`;
-}
-
 function reseedWorld() {
   worldSeed = Math.floor(Math.random() * 999999);
   boat.reset();
   world.reseed(worldSeed);
   shrines.reseed(worldSeed);
   floatingLanterns.clear();
-  lotusLabel.textContent = '0 sky lanterns';
   shrinesLabel.textContent = '0 shrines lit';
   cameraController.initialized = false;
   showToast('Drifting into uncharted waters');
 }
 
-btnRelease.addEventListener('click', releaseLotusLantern);
-btnMobileRelease.addEventListener('click', (e) => {
-  e.stopPropagation();
-  releaseLotusLantern();
-});
 btnCamera.addEventListener('click', toggleCamera);
 btnLantern.addEventListener('click', toggleLantern);
 btnSound.addEventListener('click', toggleSound);
@@ -251,9 +233,6 @@ window.addEventListener('keydown', (e) => {
     case 'Space':
       keyInput.brake = true;
       break;
-    case 'KeyF':
-      releaseLotusLantern();
-      break;
     case 'KeyC':
       toggleCamera();
       break;
@@ -329,17 +308,17 @@ function animate() {
   // Stream procedural flooded forest chunks around the boat
   world.update(boat.position, elapsed);
 
-  // Stream & animate submerged river shrines (light automatically when drifting close)
-  shrines.update(dt, elapsed, boat, water, audio, (litCount) => {
+  // Stream & animate submerged river shrines (awakening one launches a rising sky lantern!)
+  shrines.update(dt, elapsed, boat, water, audio, (litCount, shrine) => {
     shrinesLabel.textContent = `${litCount} ${litCount === 1 ? 'shrine' : 'shrines'} lit`;
     showToast(`River Shrine Awakened · ${litCount} lit`);
+    if (shrine) {
+      floatingLanterns.releaseFromPosition(shrine.x, 2.35, shrine.z, elapsed, water, audio);
+    }
   });
 
   // Drift released rising sky lanterns
   floatingLanterns.update(dt, elapsed);
-
-  // Animate luminous swimming & jumping koi fish around the boat
-  luminousFish.update(dt, elapsed, boat.position, water, audio);
 
   // Update atmospheric lighting, drifting mist, fireflies, and falling blossom petals
   atmosphere.update(elapsed, dt, boat.position);
