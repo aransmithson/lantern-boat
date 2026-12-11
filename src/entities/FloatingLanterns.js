@@ -1,10 +1,55 @@
 import * as THREE from 'three';
-import { applyAtmosphericFog } from '../scene/AtmosphereFog.js';
 
-const MAX_FLOATING_LANTERNS = 48;
+const MAX_SKY_LANTERNS = 64;
 const MAX_ACTIVE_LIGHTS = 5;
 
-function createLotusGlowTexture() {
+function createSkyLanternPaperTexture() {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Backlit rice-paper gradient: brightest pale-gold near flame (bottom-mid), warm amber-orange toward crown
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.0, '#c85216');
+  grad.addColorStop(0.22, '#eb7c24');
+  grad.addColorStop(0.50, '#ffae42');
+  grad.addColorStop(0.76, '#ffe28a');
+  grad.addColorStop(0.92, '#fff4c4');
+  grad.addColorStop(1.0, '#ffd478');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle translucent rice-paper fibers
+  ctx.fillStyle = 'rgba(255, 245, 215, 0.10)';
+  for (let i = 0; i < 240; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * h;
+    ctx.fillRect(x, y, 2 + Math.random() * 8, 1);
+  }
+
+  // Delicate 8 vertical paper-panel fold seams
+  const panels = 8;
+  const step = w / panels;
+  for (let i = 0; i < panels; i++) {
+    const x = i * step;
+    const g = ctx.createLinearGradient(x - 3, 0, x + 3, 0);
+    g.addColorStop(0, 'rgba(120, 38, 8, 0)');
+    g.addColorStop(0.5, 'rgba(110, 32, 6, 0.34)');
+    g.addColorStop(1, 'rgba(120, 38, 8, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 3, 0, 6, h);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createSkyGlowTexture() {
   const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -12,10 +57,10 @@ function createLotusGlowTexture() {
   const ctx = canvas.getContext('2d');
 
   const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
-  g.addColorStop(0.0, 'rgba(255, 236, 175, 0.92)');
-  g.addColorStop(0.32, 'rgba(255, 166, 94, 0.45)');
-  g.addColorStop(0.68, 'rgba(235, 102, 128, 0.16)');
-  g.addColorStop(1.0, 'rgba(180, 52, 84, 0)');
+  g.addColorStop(0.0, 'rgba(255, 240, 185, 0.92)');
+  g.addColorStop(0.28, 'rgba(255, 174, 72, 0.46)');
+  g.addColorStop(0.62, 'rgba(235, 102, 28, 0.16)');
+  g.addColorStop(1.0, 'rgba(180, 50, 10, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
 
@@ -25,28 +70,26 @@ function createLotusGlowTexture() {
 }
 
 /**
- * Builds a single cupped lotus petal geometry with curved silhouette.
+ * Builds the classic traditional paper sky lantern (đèn trời) balloon silhouette:
+ * open bamboo ring at bottom (y=0), softly swelling upper body, gently rounded closed top.
  */
-function buildCuppedPetalGeometry(width = 0.085, length = 0.145) {
-  const geo = new THREE.PlaneGeometry(width, length, 3, 5);
-  geo.translate(0, length * 0.5, 0);
-  const pos = geo.attributes.position;
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const v = y / length; // 0 = base, 1 = pointed tip
-    const nx = x / (width * 0.5); // -1 .. +1
-
-    // Taper to a delicate lotus point at tip & narrow base
-    const widthCurve = Math.sin(Math.pow(v, 0.72) * Math.PI);
-    const shapedX = x * (0.22 + widthCurve * 0.95);
-
-    // Cup inward & curl slightly outward near tip
-    const cupZ = (1 - nx * nx) * 0.018 * Math.sin(v * Math.PI) + Math.pow(v, 2.0) * 0.032;
-    pos.setXYZ(i, shapedX, y, cupZ);
+function buildSkyLanternShellGeometry() {
+  const points = [
+    new THREE.Vector2(0.115, 0.00), // open mouth rim
+    new THREE.Vector2(0.135, 0.09),
+    new THREE.Vector2(0.165, 0.20),
+    new THREE.Vector2(0.185, 0.33), // fullest upper belly
+    new THREE.Vector2(0.175, 0.43),
+    new THREE.Vector2(0.130, 0.50),
+    new THREE.Vector2(0.060, 0.535),
+    new THREE.Vector2(0.000, 0.545) // closed dome crown
+  ];
+  const geo = new THREE.LatheGeometry(points, 16);
+  // Flip V so 0 is top crown and 1 is bright bottom mouth
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setY(i, 1.0 - uv.getY(i));
   }
-
   geo.computeVertexNormals();
   return geo;
 }
@@ -64,147 +107,117 @@ export class FloatingLanternSystem {
   }
 
   _createSharedAssets() {
-    this.saucerGeo = new THREE.CylinderGeometry(0.19, 0.16, 0.022, 14);
-    this.saucerMat = new THREE.MeshStandardMaterial({
-      color: 0x3b2a1e,
-      roughness: 0.9,
-      metalness: 0.02
-    });
-    applyAtmosphericFog(this.saucerMat);
+    this.shellGeo = buildSkyLanternShellGeometry();
+    const paperTex = createSkyLanternPaperTexture();
 
-    this.outerPetalGeo = buildCuppedPetalGeometry(0.09, 0.165);
-    this.innerPetalGeo = buildCuppedPetalGeometry(0.072, 0.13);
-
-    this.outerPetalMat = new THREE.MeshStandardMaterial({
-      color: 0xffa6bb,
-      emissive: new THREE.Color(0xd94c6e),
-      emissiveIntensity: 0.95,
+    // Glowing translucent rice-paper material (no heavy distance fog crush so sky lanterns shine among stars!)
+    this.shellMat = new THREE.MeshStandardMaterial({
+      map: paperTex,
+      emissiveMap: paperTex,
+      color: 0xffd58a,
+      emissive: new THREE.Color(0xff9f38),
+      emissiveIntensity: 2.25,
       roughness: 0.65,
-      side: THREE.DoubleSide
-    });
-    applyAtmosphericFog(this.outerPetalMat);
-
-    this.innerPetalMat = new THREE.MeshStandardMaterial({
-      color: 0xffd59c,
-      emissive: new THREE.Color(0xff8e3a),
-      emissiveIntensity: 1.5,
-      roughness: 0.55,
-      side: THREE.DoubleSide
-    });
-    applyAtmosphericFog(this.innerPetalMat);
-
-    this.candleGeo = new THREE.CylinderGeometry(0.018, 0.02, 0.038, 8);
-    this.candleMat = new THREE.MeshStandardMaterial({
-      color: 0xfff0d4,
-      roughness: 0.7
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+      fog: false
     });
 
-    this.flameGeo = new THREE.ConeGeometry(0.015, 0.046, 7);
+    this.rimGeo = new THREE.TorusGeometry(0.116, 0.007, 6, 16);
+    this.rimGeo.rotateX(Math.PI / 2);
+    this.rimMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2414,
+      roughness: 0.85,
+      fog: false
+    });
+
+    this.wireGeo = new THREE.CylinderGeometry(0.003, 0.003, 0.228, 4);
+    this.wireGeo.rotateZ(Math.PI / 2);
+
+    this.flameGeo = new THREE.ConeGeometry(0.022, 0.068, 7);
     this.flameMat = new THREE.MeshBasicMaterial({
-      color: 0xffeaa8
+      color: 0xfff3be,
+      fog: false
     });
 
     this.haloMat = new THREE.SpriteMaterial({
-      map: createLotusGlowTexture(),
+      map: createSkyGlowTexture(),
       transparent: true,
       depthWrite: false,
+      fog: false,
       blending: THREE.AdditiveBlending,
-      opacity: 0.85
+      opacity: 0.88
     });
   }
 
-  _createLotusMesh() {
+  _createSkyLanternMesh() {
     const group = new THREE.Group();
 
-    // Floating wooden/leaf saucer base
-    const saucer = new THREE.Mesh(this.saucerGeo, this.saucerMat);
-    saucer.position.y = 0.01;
-    group.add(saucer);
+    const shell = new THREE.Mesh(this.shellGeo, this.shellMat);
+    group.add(shell);
 
-    // Outer ring of 8 glowing rose-pink lotus petals
-    const outerCount = 8;
-    for (let i = 0; i < outerCount; i++) {
-      const a = (i / outerCount) * Math.PI * 2;
-      const pivot = new THREE.Group();
-      pivot.rotation.y = a;
-      pivot.position.y = 0.02;
-      const petal = new THREE.Mesh(this.outerPetalGeo, this.outerPetalMat);
-      petal.rotation.x = 0.92; // gracefully open outward
-      petal.position.z = 0.06;
-      pivot.add(petal);
-      group.add(pivot);
-    }
+    // Bottom bamboo hoop & crossed wire burner frame
+    const rim = new THREE.Mesh(this.rimGeo, this.rimMat);
+    const wire1 = new THREE.Mesh(this.wireGeo, this.rimMat);
+    const wire2 = new THREE.Mesh(this.wireGeo, this.rimMat);
+    wire2.rotation.y = Math.PI / 2;
+    group.add(rim, wire1, wire2);
 
-    // Inner ring of 6 warm golden-peach cupped lotus petals
-    const innerCount = 6;
-    for (let i = 0; i < innerCount; i++) {
-      const a = ((i + 0.5) / innerCount) * Math.PI * 2;
-      const pivot = new THREE.Group();
-      pivot.rotation.y = a;
-      pivot.position.y = 0.026;
-      const petal = new THREE.Mesh(this.innerPetalGeo, this.innerPetalMat);
-      petal.rotation.x = 0.52; // cupped softly around candle
-      petal.position.z = 0.04;
-      pivot.add(petal);
-      group.add(pivot);
-    }
-
-    // Tiny candle & flickering flame at center
-    const candle = new THREE.Mesh(this.candleGeo, this.candleMat);
-    candle.position.y = 0.036;
+    // Warm inner flame floating right above the crossed wires
     const flame = new THREE.Mesh(this.flameGeo, this.flameMat);
-    flame.position.y = 0.072;
-    group.add(candle, flame);
+    flame.position.y = 0.045;
+    group.add(flame);
 
-    // Soft glowing warm halo
+    // Dreamy glowing amber halo
     const halo = new THREE.Sprite(this.haloMat);
-    halo.position.y = 0.09;
-    halo.scale.set(0.88, 0.88, 1);
+    halo.position.y = 0.25;
+    halo.scale.set(1.65, 1.85, 1);
     group.add(halo);
 
     return { group, flame, halo };
   }
 
   releaseFromBoat(boat, time, waterSystem, audioSystem) {
-    // Place the lotus lantern gently in the water right beside the sampan's mid-bow
+    // Launch smoothly upward right above the sampan's mid-forward deck as if released by hand!
     const fwd = boat.getForwardVector();
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-    const side = this.totalReleased % 2 === 0 ? 1 : -1;
+    const side = (Math.random() - 0.5) * 0.6;
 
-    const spawnX = boat.position.x + fwd.x * 1.15 + right.x * (0.95 * side);
-    const spawnZ = boat.position.z + fwd.z * 1.15 + right.z * (0.95 * side);
+    const spawnX = boat.position.x + fwd.x * 0.75 + right.x * side;
+    const spawnZ = boat.position.z + fwd.z * 0.75 + right.z * side;
+    const spawnY = 1.48;
 
-    const { group, flame, halo } = this._createLotusMesh();
-    group.position.set(spawnX, 0.015, spawnZ);
-    group.scale.setScalar(0.05); // gently blooms open as it touches the water
+    const { group, flame, halo } = this._createSkyLanternMesh();
+    group.position.set(spawnX, spawnY, spawnZ);
+    group.scale.setScalar(0.25);
 
-    // Add a real warm PointLight on the most recent lanterns so they light up nearby ripples & lily pads
-    const light = new THREE.PointLight(0xff9c4a, 1.35, 6.5, 1.8);
-    light.position.set(0, 0.18, 0);
+    // Warm point light on newest lanterns illuminating boatman, hat, and nearby canopies as they rise!
+    const light = new THREE.PointLight(0xff9c40, 2.6, 12, 1.5);
+    light.position.set(0, 0.16, 0);
     group.add(light);
 
     this.root.add(group);
 
-    // Gentle outward drift velocity away from the hull + subtle current
-    const driftAngle = Math.random() * Math.PI * 2;
-    const vx = right.x * side * 0.24 + Math.cos(driftAngle) * 0.08;
-    const vz = right.z * side * 0.24 + Math.sin(driftAngle) * 0.08;
+    // Gentle forward drift matching boat momentum + soft upward night breeze
+    const breezeAngle = Math.random() * Math.PI * 2;
+    const driftSpeed = 0.22 + Math.random() * 0.32;
 
     this.lanterns.push({
       group,
       flame,
       halo,
       light,
-      vx,
-      vz,
+      vx: boat.velocity.x * 0.28 + Math.cos(breezeAngle) * driftSpeed,
+      vy: 0.95 + Math.random() * 0.45,
+      vz: boat.velocity.z * 0.28 + Math.sin(breezeAngle) * driftSpeed - 0.18,
       age: 0,
       phase: Math.random() * Math.PI * 2,
-      spin: (Math.random() - 0.5) * 0.28
+      spin: (Math.random() - 0.5) * 0.35
     });
 
     this.totalReleased++;
 
-    // Keep active PointLights capped cleanly for smooth 60fps mobile & desktop performance
+    // Cap active dynamic PointLights for smooth 60fps desktop & mobile performance
     if (this.lanterns.length > MAX_ACTIVE_LIGHTS) {
       const older = this.lanterns[this.lanterns.length - 1 - MAX_ACTIVE_LIGHTS];
       if (older && older.light) {
@@ -213,14 +226,14 @@ export class FloatingLanternSystem {
       }
     }
 
-    // Recycle oldest lantern if above cap
-    if (this.lanterns.length > MAX_FLOATING_LANTERNS) {
+    if (this.lanterns.length > MAX_SKY_LANTERNS) {
       const oldest = this.lanterns.shift();
       this.root.remove(oldest.group);
     }
 
     if (waterSystem) {
-      waterSystem.addRipple(spawnX, spawnZ, time, 0.65);
+      // Subtle gentle boat shift ripple when releasing the lantern
+      waterSystem.addRipple(spawnX, spawnZ, time, 0.32);
     }
     if (audioSystem) {
       audioSystem.playLanternRelease();
@@ -238,33 +251,47 @@ export class FloatingLanternSystem {
   }
 
   update(dt, time) {
-    for (const l of this.lanterns) {
+    for (let i = this.lanterns.length - 1; i >= 0; i--) {
+      const l = this.lanterns[i];
       l.age += dt;
 
-      // Smooth gentle bloom-in animation during the first 0.55 seconds
-      const scaleT = Math.min(1, l.age / 0.55);
-      const easedScale = 1 - Math.pow(1 - scaleT, 3);
-      l.group.scale.setScalar(0.15 + 0.85 * easedScale);
+      // Smooth warm-up inflation during the first 0.65s after release
+      const inflateT = Math.min(1, l.age / 0.65);
+      const easedScale = 1 - Math.pow(1 - inflateT, 3);
+      l.group.scale.setScalar(0.28 + 0.72 * easedScale);
 
-      // Gentle water current drift & slow water drag
-      l.vx *= Math.exp(-dt * 0.42);
-      l.vz *= Math.exp(-dt * 0.42);
-      const currentX = Math.sin(time * 0.16 + l.phase) * 0.06;
-      const currentZ = Math.cos(time * 0.13 + l.phase) * 0.06;
+      // Gentle buoyant acceleration upward + soft swaying night air currents
+      const riseFactor = Math.min(1, l.age / 1.2);
+      const windX = Math.sin(time * 0.32 + l.phase) * 0.42;
+      const windZ = Math.cos(time * 0.27 + l.phase * 1.3) * 0.38;
 
-      l.group.position.x += (l.vx + currentX) * dt;
-      l.group.position.z += (l.vz + currentZ) * dt;
-      l.group.position.y = 0.015 + Math.sin(time * 1.65 + l.phase) * 0.012;
+      l.group.position.x += (l.vx + windX) * dt;
+      l.group.position.z += (l.vz + windZ) * dt;
+      l.group.position.y += l.vy * (0.35 + 0.65 * riseFactor) * dt;
 
+      // Gentle buoyant wobble & slow spin as it ascends toward the moon & stars
       l.group.rotation.y += l.spin * dt;
-      l.group.rotation.z = Math.sin(time * 1.4 + l.phase) * 0.05;
-      l.group.rotation.x = Math.cos(time * 1.2 + l.phase) * 0.04;
+      l.group.rotation.z = Math.sin(time * 1.35 + l.phase) * 0.085;
+      l.group.rotation.x = Math.cos(time * 1.15 + l.phase) * 0.075;
 
-      // Subtle warm candle flame flicker
-      const flick = 0.92 + Math.sin(time * 9.5 + l.phase) * 0.08 + Math.cos(time * 16.0 + l.phase) * 0.05;
+      // Warm flickering candle flame
+      const flick = 0.90 + Math.sin(time * 9.8 + l.phase) * 0.09 + Math.cos(time * 16.5 + l.phase) * 0.06;
       l.flame.scale.set(1, flick, 1);
+
+      // Keep glowing warmly as a distant ember high among the stars, then fade softly above 115m
+      const altFade = l.group.position.y > 85 ? Math.max(0, 1 - (l.group.position.y - 85) / 35) : 1;
+      const haloScale = (1.55 + Math.min(0.85, l.group.position.y * 0.014)) * flick * altFade;
+      l.halo.scale.set(haloScale, haloScale * 1.1, 1);
+
       if (l.light) {
-        l.light.intensity = 1.35 * flick * easedScale;
+        // Light gently fades as the lantern rises high above the boat & trees
+        const heightAtten = Math.max(0, 1 - Math.max(0, l.group.position.y - 4) / 22);
+        l.light.intensity = 2.6 * flick * easedScale * heightAtten;
+      }
+
+      if (l.group.position.y > 122) {
+        this.root.remove(l.group);
+        this.lanterns.splice(i, 1);
       }
     }
   }

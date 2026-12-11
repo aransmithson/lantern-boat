@@ -352,25 +352,25 @@ export class AmbientAudio {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // Gentle water placement ripple + warm ascending lotus bell harmonic
-    this._playWaterDrop(now, 0.09);
-    this._playWaterSplashNoise(now + 0.02, 0.26, 780, 0.08);
+    // Soft warm flame/paper air-whoosh as the sky lantern lifts into the night breeze
+    this._playWaterSplashNoise(now, 0.38, 480, 0.085);
 
-    const chord = [440.0, 587.33, 659.25]; // serene A4 -> D5 -> E5 open fifth/ninth
+    // Ascending ethereal sky-lantern pentatonic chime (A4 -> D5 -> E5 -> A5)
+    const chord = [440.0, 587.33, 659.25, 880.0];
     chord.forEach((freq, idx) => {
-      const t = now + 0.05 + idx * 0.11;
+      const t = now + 0.06 + idx * 0.12;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, t);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.075, t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0006, t + 2.6);
+      g.gain.linearRampToValueAtTime(0.072, t + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.0006, t + 2.9);
       osc.connect(g);
       g.connect(this.masterGain);
       if (this.echoSend) g.connect(this.echoSend);
       osc.start(t);
-      osc.stop(t + 2.7);
+      osc.stop(t + 3.0);
     });
   }
 

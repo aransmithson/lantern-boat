@@ -127,7 +127,7 @@ function releaseLotusLantern() {
   autoUnlockAudio();
   titleBanner.classList.add('faded');
   const count = floatingLanterns.releaseFromBoat(boat, elapsed, water, audio);
-  lotusLabel.textContent = `${count} lotus`;
+  lotusLabel.textContent = `${count} sky ${count === 1 ? 'lantern' : 'lanterns'}`;
 }
 
 function reseedWorld() {
@@ -136,7 +136,7 @@ function reseedWorld() {
   world.reseed(worldSeed);
   shrines.reseed(worldSeed);
   floatingLanterns.clear();
-  lotusLabel.textContent = '0 lotus';
+  lotusLabel.textContent = '0 sky lanterns';
   shrinesLabel.textContent = '0 shrines lit';
   cameraController.initialized = false;
   showToast('Drifting into uncharted waters');
