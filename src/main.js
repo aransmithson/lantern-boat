@@ -61,6 +61,7 @@ const shrineFishing = new ShrineFishing();
 const CATCH_BOOK_KEY = 'song-hoa-catches';
 const catches = loadCatches();
 const bestWeights = personalBests(catches);
+const discoveredSpecies = new Set(catches.map(({ species }) => species));
 const birdWorld = new THREE.Vector3();
 let cameraController;
 const audio = new AmbientAudio();
@@ -115,20 +116,15 @@ const optQuality = document.getElementById('opt-quality');
 // In-Game HUD references
 const uiOverlay = document.getElementById('ui-overlay');
 const titleBanner = document.getElementById('title-banner');
-const distanceLabel = document.getElementById('distance-label');
-const shrinesLabel = document.getElementById('shrines-label');
-const strokeStateLabel = document.getElementById('stroke-state');
 const shrineToast = document.getElementById('shrine-toast');
 
 const btnFish = document.getElementById('btn-fish');
-const fishingControls = document.getElementById('fishing-controls');
-const fishingStatus = document.getElementById('fishing-status');
 const catchBook = document.getElementById('catch-book');
 const catchList = document.getElementById('catch-list');
 const emptyCatchBook = document.getElementById('empty-catch-book');
 const btnCatchBook = document.getElementById('btn-catch-book');
-const personalBestsPanel = document.getElementById('fish-bests');
-const personalBestsList = document.getElementById('fish-best-list');
+const collectionList = document.getElementById('fish-collection');
+const collectionProgress = document.getElementById('fish-progress');
 const btnHudSettings = document.getElementById('btn-hud-settings');
 
 const joystickRing = document.getElementById('joystick-ring');
@@ -174,27 +170,10 @@ function toggleLantern() {
   boat.setLanternOn(!boat.lanternOn);
 }
 
-const huntLabels = {
-  outbound: 'Climbing above the trees',
-  circling: 'Circling the shrine',
-  diving: 'Diving',
-  underwater: 'Hunting underwater',
-  surfacing: 'Surfacing with a fish',
-  swimming: 'Swimming back with a fish',
-  hopping: 'Hopping aboard',
-  dropping: 'Dropping the fish into the basket',
-  reperching: 'Returning to the perch',
-  drying: 'Drying wings'
-};
-
 function updateFishingHUD() {
   const school = shrineFishing.nearby(boat.position, elapsed);
-  fishingControls.hidden = !school && !cormorant.busy;
   btnFish.hidden = !school || cormorant.busy;
   btnFish.disabled = gameState !== 'playing' || settingsOpen || catchBook.open || btnFish.hidden;
-  const status = cormorant.busy ? huntLabels[cormorant.phase]
-    : school ? `Fish nearby · ${Math.ceil(school.until - elapsed)}s` : '';
-  if (fishingStatus.textContent !== status) fishingStatus.textContent = status;
 }
 
 function sendCormorant() {
@@ -220,46 +199,66 @@ function loadCatches() {
 
 function syncCatchBook() {
   emptyCatchBook.hidden = catches.length > 0;
-  personalBestsPanel.hidden = bestWeights.size === 0;
   const records = document.createDocumentFragment();
+  let discovered = 0;
   for (const { name, localName } of FISH_SPECIES) {
-    if (!bestWeights.has(name)) continue;
-    const row = document.createElement('div');
-    const label = document.createElement('dt');
-    const weight = document.createElement('dd');
-    label.textContent = `${localName} · ${name}`;
-    weight.textContent = formatWeight(bestWeights.get(name));
+    const known = discoveredSpecies.has(name);
+    if (known) discovered++;
+    const row = document.createElement('li');
+    row.classList.toggle('unseen-species', !known);
+    const label = document.createElement('div');
+    const title = document.createElement('strong');
+    const subtitle = document.createElement('small');
+    const weight = document.createElement('span');
+    title.textContent = localName;
+    subtitle.textContent = name;
+    label.append(title, subtitle);
+    weight.textContent = known ? formatWeight(bestWeights.get(name) ?? null) : 'Not caught';
     row.append(label, weight);
     records.append(row);
   }
-  personalBestsList.replaceChildren(records);
+  collectionProgress.textContent = `${discovered} of ${FISH_SPECIES.length} species found`;
+  collectionList.replaceChildren(records);
   const history = document.createDocumentFragment();
   for (let i = catches.length - 1; i >= 0; i--) {
-    const { species, grams } = catches[i];
+    const { species, grams, released } = catches[i];
     const row = document.createElement('li');
-    const label = document.createElement('span');
+    const label = document.createElement('div');
+    const title = document.createElement('strong');
     const weight = document.createElement('span');
-    label.textContent = species;
+    title.textContent = species;
+    label.append(title);
+    if (typeof released === 'boolean') {
+      const disposition = document.createElement('small');
+      disposition.textContent = released ? 'Released' : 'Kept';
+      label.append(disposition);
+    }
     weight.textContent = formatWeight(grams);
     row.append(label, weight);
     history.append(row);
   }
   catchList.replaceChildren(history);
-  catchList.start = catches.length;
+  catchList.parentElement.hidden = catches.length === 0;
 }
 
-function recordCatch(catchEntry) {
+function recordCatch(catchEntry, fish) {
   const { species, grams } = catchEntry;
+  const released = discoveredSpecies.has(species);
+  discoveredSpecies.add(species);
+  if (released) boat.fishRelease.begin(fish, boat.hullTiltGroup, elapsed);
   const record = grams > (bestWeights.get(species) ?? 0);
   if (record) bestWeights.set(species, grams);
-  catches.push(catchEntry);
+  catches.push({ ...catchEntry, released });
   try {
     localStorage.setItem(CATCH_BOOK_KEY, JSON.stringify(catches));
   } catch {
     // The current journey still keeps its catch book when storage is unavailable.
   }
   if (catchBook.open) syncCatchBook();
-  if (gameState === 'playing') showToast(`${species} · ${formatWeight(grams)}${record ? ' · New personal best' : ''}`);
+  if (gameState === 'playing') {
+    showToast(`${species} · ${formatWeight(grams)} · ${released ? 'Released' : 'Kept'}${record ? ' · New personal best' : ''}`);
+  }
+  return !released;
 }
 
 function toggleSound() {
@@ -309,7 +308,6 @@ function startJourney() {
   audio.playJourneyIntro();
   closeSettings();
   gameState = 'playing';
-  boat.distanceDrifted = 0;
   titleScreen.classList.remove('active');
   titleScreen.inert = true;
   uiOverlay.classList.remove('title-hidden');
@@ -345,7 +343,6 @@ function reseedWorld() {
   world.reseed(worldSeed);
   shrines.reseed(worldSeed);
   floatingLanterns.clear();
-  shrinesLabel.textContent = '0 shrines lit';
   cameraController.initialized = false;
   syncSettingsUI();
   showToast('Drifting into uncharted waters');
@@ -656,8 +653,7 @@ function animate() {
     boat,
     water,
     audio,
-    (litCount, shrine) => {
-      shrinesLabel.textContent = `${litCount} ${litCount === 1 ? 'shrine' : 'shrines'} lit`;
+    (_, shrine) => {
       showToast('River shrine awakened · Fish are gathering');
       if (shrine) {
         shrineFishing.attract(shrine, elapsed);
@@ -688,9 +684,6 @@ function animate() {
   // Render final frame
   renderer.render(scene, camera);
 
-  // Minimal HUD readout
-  distanceLabel.textContent = `${Math.floor(boat.distanceDrifted)} m`;
-  strokeStateLabel.textContent = boat.stateLabel;
 }
 
 async function boot() {

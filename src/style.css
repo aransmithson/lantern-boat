@@ -514,6 +514,7 @@ body {
   top: calc(18px + env(safe-area-inset-top));
   right: calc(20px + env(safe-area-inset-right));
   display: flex;
+  align-items: stretch;
   flex-wrap: wrap;
   gap: 7px;
   justify-content: flex-end;
@@ -552,56 +553,57 @@ body {
   cursor: default;
 }
 
-#fishing-hud {
-  position: absolute;
-  right: calc(20px + env(safe-area-inset-right));
-  bottom: calc(73px + env(safe-area-inset-bottom));
-  width: min(218px, 49vw);
-  display: grid;
-  gap: 8px;
-  justify-items: end;
+.round-btn {
+  inline-size: 44px;
+  block-size: 44px;
+  flex: none;
+  border: 1px solid var(--ui-line);
+  border-radius: 50%;
+  background: var(--ui-glass);
+  cursor: pointer;
+  padding: 0;
+  box-shadow: inset 0 0 0 2px #f0d9ac18, 0 4px 12px #07121855;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 
-#fishing-controls:not([hidden]) {
+.round-btn:not([hidden]) {
   display: grid;
-  justify-items: end;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--ui-line);
-  border-radius: 7px;
-  background: var(--ui-glass);
-  color: var(--ui-text);
-  text-align: right;
-  font: 12px/1.4 system-ui, sans-serif;
-  backdrop-filter: blur(8px);
+  place-items: center;
+}
+
+.round-btn img {
+  display: block;
+  max-width: 83%;
+  height: auto;
+  pointer-events: none;
+}
+
+.round-btn:active {
+  transform: scale(0.96);
+}
+
+#btn-catch-book:hover {
+  background: #27383a;
+  border-color: var(--ui-gold);
+}
+
+#btn-fish {
+  position: absolute;
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  inline-size: 66px;
+  block-size: 66px;
+  background: var(--ui-gold);
+  border-color: #f1d4a5;
+  box-shadow: inset 0 0 0 3px #8a613f45, 0 5px 18px #07121880;
 }
 
 #btn-fish:not(:disabled) {
   pointer-events: auto;
-  background: var(--ui-gold);
-  border-color: #f1d4a5;
-  color: #2b211a;
 }
 
-#btn-fish kbd {
-  color: inherit;
-  border-color: #77583c50;
-}
-
-#ui-overlay.title-hidden #btn-fish,
-#ui-overlay.hidden-ui #btn-fish,
-#ui-overlay.title-hidden #btn-catch-book,
-#ui-overlay.hidden-ui #btn-catch-book {
-  pointer-events: none;
-}
-
-#ui-overlay.title-hidden #fishing-hud,
-#ui-overlay.hidden-ui #fishing-hud {
-  visibility: hidden;
-}
-
-#btn-catch-book {
-  pointer-events: auto;
+#btn-fish:not(:disabled):hover {
+  background: #f1d4a5;
 }
 
 #catch-book {
@@ -635,55 +637,70 @@ body {
   font-weight: normal;
 }
 
-#catch-list {
-  padding-left: 28px;
+#fish-progress {
+  color: #644b36;
+  font: italic 15px Georgia, serif;
+  margin-bottom: 10px;
 }
 
-#catch-list li {
-  padding: 9px 0 9px 4px;
+#empty-catch-book {
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+#fish-collection-heading {
+  margin-block: 12px 4px;
+  color: #654c36;
+  font: 600 11px/1.3 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.fish-log-list {
+  list-style: none;
+}
+
+.fish-log-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
   border-bottom: 1px solid #77583c3b;
 }
 
-#catch-list li::marker {
-  color: #705239;
+.fish-log-list strong, .fish-log-list small {
+  display: block;
 }
 
-#catch-list li span:last-child {
-  float: right;
-  margin-inline-start: 8px;
+.fish-log-list small {
+  color: #644b36;
+  font: 11px/1.5 system-ui, sans-serif;
+}
+
+.fish-log-list .unseen-species strong {
+  font-weight: normal;
+}
+
+.fish-log-list li > span {
   color: #563d27;
-  font: 12px/1.7 system-ui, sans-serif;
+  font: 600 12px/1.4 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-#fish-bests {
-  margin-bottom: 12px;
-  border-block: 1px solid #77583c50;
+.fish-log-list .unseen-species > span {
+  font-weight: normal;
 }
 
-#fish-bests summary {
+.fish-history {
+  margin-top: 10px;
+  border-block: 1px solid #77583c3b;
+}
+
+.fish-history summary {
   min-height: 44px;
-  padding: 12px;
+  padding-block: 12px;
   cursor: pointer;
-}
-
-#fish-best-list {
-  padding: 0 12px 6px;
-  font: 13px/1.4 system-ui, sans-serif;
-}
-
-#fish-best-list div {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid #77583c3b;
-}
-
-#fish-best-list dd {
-  color: #563d27;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Serene shrine awakening whisper toast */
@@ -781,24 +798,7 @@ body {
   right: calc(20px + env(safe-area-inset-right));
   bottom: calc(16px + env(safe-area-inset-bottom));
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-#status-readout {
-  font: 12px/1.35 system-ui, sans-serif;
-  color: var(--ui-muted);
-  background: var(--ui-glass);
-  border: 1px solid var(--ui-line);
-  border-radius: 7px;
-  padding: 7px 12px;
-}
-
-#status-readout .dot {
-  margin: 0 6px;
-  color: var(--ui-gold);
+  justify-content: center;
 }
 
 #controls-hint {
@@ -875,7 +875,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
     display: flex;
     left: var(--game-left);
     right: auto;
-    bottom: calc(var(--game-bottom) + 44px);
+    bottom: var(--game-bottom);
   }
 
   #joystick-ring {
@@ -888,10 +888,9 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
     height: 42px;
   }
 
-  #fishing-hud {
+  #btn-fish {
     right: var(--game-right);
-    bottom: calc(var(--game-bottom) + 44px);
-    width: min(245px, calc(100vw - var(--game-left) - var(--game-right) - 112px));
+    bottom: var(--game-bottom);
   }
 
   #controls-hint,
@@ -901,18 +900,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 
   .controls-grid.touch-only {
     display: flex;
-  }
-
-  #hud-bottom {
-    justify-content: center;
-    left: var(--game-left);
-    right: var(--game-right);
-    bottom: var(--game-bottom);
-  }
-
-  #status-readout {
-    font-size: 11px;
-    padding: 6px 12px;
   }
 
   #shrine-toast {
@@ -985,10 +972,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
     align-items: stretch;
   }
 
-  #touch-controls, #fishing-hud {
-    bottom: var(--game-bottom);
-  }
-
   #joystick-ring {
     width: 86px;
     height: 86px;
@@ -997,16 +980,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
   #joystick-knob {
     width: 38px;
     height: 38px;
-  }
-
-  #fishing-hud {
-    width: min(235px, 42vw);
-  }
-
-  #hud-bottom {
-    right: auto;
-    top: calc(var(--game-top) + 48px);
-    bottom: auto;
   }
 
   #shrine-toast {
@@ -1033,7 +1006,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #title-screen, #ui-overlay, #settings-modal, .modal-card, .menu-btn, .pill-btn, #shrine-toast {
+  #title-screen, #ui-overlay, #settings-modal, .modal-card, .menu-btn, .pill-btn, .round-btn, #shrine-toast {
     transition: none;
   }
 }

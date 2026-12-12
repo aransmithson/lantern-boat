@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ShrineFishing, SCHOOL_RADIUS, SCHOOL_SECONDS, pickDiveSpot } from '../src/entities/ShrineFishing.js';
 import { FISH_SPECIES, weighFish } from '../src/entities/FishSpecies.js';
 import { formatWeight, personalBests, readFishLog } from '../src/entities/FishLog.js';
+import { FishRelease } from '../src/entities/FishRelease.js';
 import { CANOPY_FLIGHT_HEIGHT, Cormorant } from '../src/entities/Cormorant.js';
 import { PERCH } from '../src/entities/FishingRig.js';
 import { CameraController } from '../src/scene/CameraController.js';
@@ -47,10 +48,40 @@ test('the fish log keeps older catches and computes independent weight records',
   assert.deepEqual([...records], [['Common carp', 1907], ['Silver barb', 490]]);
   assert.equal(formatWeight(records.get('Common carp')), '1.907 kg');
   assert.equal(formatWeight(records.get('Silver barb')), '490 g');
+  assert.deepEqual(readFishLog([{ species: 'Silver barb', grams: 490, released: true }]),
+    [{ species: 'Silver barb', grams: 490, released: true }]);
   for (const fish of FISH_SPECIES) {
     assert.equal(weighFish(fish, () => 0), fish.grams[0]);
     assert.equal(weighFish(fish, () => 1), fish.grams[1]);
   }
+});
+
+test('a returned fish leaves the basket, passes through the hand, and splashes down once', () => {
+  const scene = new THREE.Scene();
+  const hull = new THREE.Group();
+  const basket = new THREE.Group();
+  const hand = new THREE.Group();
+  const fish = new THREE.Group();
+  scene.add(hull);
+  hull.add(basket, hand);
+  basket.add(fish);
+  hand.position.set(0.6, 1.2, 0.4);
+  const release = new FishRelease(scene);
+  const splashes = [];
+  const splash = (point) => splashes.push(point.clone());
+  release.begin(fish, hull, 0);
+  assert.equal(basket.children.length, 0);
+  release.update(0.6, hand, 0, splash);
+  assert.equal(fish.parent, hand);
+  release.update(1.1, hand, 0, splash);
+  assert.equal(fish.parent, scene);
+  release.update(1.4, hand, 0, splash);
+  assert.ok(fish.position.x > 0.6 && fish.position.y > 0);
+  release.update(1.8, hand, 0, splash);
+  release.update(2, hand, 0, splash);
+  assert.equal(fish.parent, null);
+  assert.equal(splashes.length, 1);
+  assert.ok(splashes[0].x > 2 && splashes[0].y < 0.02);
 });
 
 test('each trip circles, dives, swims back, and drops one fish before reperching', () => {

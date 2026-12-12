@@ -5,7 +5,9 @@ export function readFishLog(saved) {
       return [{ species: entry === 'Golden carp' ? 'Common carp' : entry, grams: null }];
     }
     if (typeof entry?.species !== 'string' || !entry.species) return [];
-    return [{ species: entry.species, grams: Number.isSafeInteger(entry.grams) && entry.grams > 0 ? entry.grams : null }];
+    const catchEntry = { species: entry.species, grams: Number.isSafeInteger(entry.grams) && entry.grams > 0 ? entry.grams : null };
+    if (typeof entry.released === 'boolean') catchEntry.released = entry.released;
+    return [catchEntry];
   });
 }
 

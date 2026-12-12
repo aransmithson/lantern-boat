@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createSculptedBoatman } from './BoatmanModel.js';
 import { createHoiAnLantern } from './LanternModel.js';
+import { FishRelease } from './FishRelease.js';
 
 function createWoodTexture() {
   const canvas = document.createElement('canvas');
@@ -170,7 +171,6 @@ export class BoatAndBoatman {
     this.velocity = new THREE.Vector3(0, 0, 0);
     this.heading = 0.08; // slight organic angle toward the opening vista (-Z)
     this.angularVelocity = 0;
-    this.distanceDrifted = 0;
 
     // Animation state
     this.strokePhase = 0;
@@ -182,7 +182,6 @@ export class BoatAndBoatman {
     this.strokeCount = 0;
     this.wakeTimer = 0;
     this.dripTimer = 0;
-    this.stateLabel = 'Resting on still waters';
 
     // Toggles
     this.lanternOn = true;
@@ -416,6 +415,7 @@ export class BoatAndBoatman {
     this._tmpUp = new THREE.Vector3(0, 1, 0);
     this._tmpTipWorld = new THREE.Vector3();
     this._tmpLanternWorld = new THREE.Vector3();
+    this.fishRelease = new FishRelease(this.scene);
   }
 
   _buildSplashParticles() {
@@ -484,11 +484,11 @@ export class BoatAndBoatman {
   }
 
   reset() {
+    this.fishRelease.reset();
     this.position.set(0, 0, 0);
     this.velocity.set(0, 0, 0);
     this.heading = 0.08;
     this.angularVelocity = 0;
-    this.distanceDrifted = 0;
     this.strokePhase = 0;
     this.strokeActivity = 0;
   }
@@ -531,20 +531,14 @@ export class BoatAndBoatman {
       const surge = 1.65 + powerPulse * 3.85;
       const accel = forwardInput * surge;
       this.velocity.addScaledVector(fwd, accel * dt);
-      this.stateLabel = forwardInput > 0 ? 'Punting through the mist' : 'Backing pole gently';
     } else if (turnInput !== 0) {
       // Subtle forward drift when sweeping pole to turn
       this.velocity.addScaledVector(fwd, (0.35 + powerPulse * 0.75) * dt);
-      this.stateLabel = turnInput > 0 ? 'Sweeping left' : 'Sweeping right';
-    } else {
-      const speed = this.velocity.length();
-      this.stateLabel = speed > 0.45 ? 'Gliding quietly' : 'Resting on still waters';
     }
 
     // Gentle brake on Space
     if (input.brake) {
       this.velocity.multiplyScalar(Math.max(0, 1 - dt * 3.2));
-      this.stateLabel = 'Checking drift with pole';
     }
 
     // Steering torque
@@ -571,9 +565,7 @@ export class BoatAndBoatman {
       this.velocity.multiplyScalar(maxSpeed / curSpeed);
     }
 
-    // Move boat & accumulate drift distance
-    const prevX = this.position.x;
-    const prevZ = this.position.z;
+    // Move boat.
     this.position.addScaledVector(this.velocity, dt);
 
     // Soft elastic collision with procedural tree trunk bundles
@@ -599,9 +591,6 @@ export class BoatAndBoatman {
         }
       }
     }
-
-    const stepDist = Math.hypot(this.position.x - prevX, this.position.z - prevZ);
-    this.distanceDrifted += stepDist;
 
     // Apply boat world transform & gentle floating bob / roll / pitch
     const bobY = Math.sin(time * 1.45) * 0.025 + Math.cos(time * 0.9) * 0.015;
@@ -648,6 +637,13 @@ export class BoatAndBoatman {
 
     // Animate boatman posture, bamboo pole, and 2-bone arm IK
     this._animateBoatmanAndPole(time, dt, powerPulse, turnInput, waterSystem, audioSystem);
+    if (this.fishRelease.fish) {
+      this.fishRelease.update(time, this.rightArm.hand, this.heading, (impact) => {
+        waterSystem.addRipple(impact.x, impact.z, time, 0.95);
+        this._spawnSplash(impact, 9, 0.75);
+        audioSystem?.playFishJump(0.7);
+      });
+    }
 
     // Emit gentle continuous wake ripples behind the bow/stern while gliding
     this.wakeTimer += dt * (0.4 + curSpeed * 1.15);
@@ -718,11 +714,14 @@ export class BoatAndBoatman {
     const kneeFlex = act * (liftSin > 0 ? liftSin * 0.08 : 0.02);
     this.pelvisGroup.position.y = 0.74 - kneeFlex + breathe;
     this.pelvisGroup.position.z = -sweepCos * 0.05 * act * dir;
+    const reach = this.fishRelease.reach(time);
+    this.pelvisGroup.position.y -= reach * 0.34;
+    this.pelvisGroup.position.z += reach * 0.34;
 
     // Lean gently forward to plant pole, straighten smoothly through the push
     // Turn chest gently TOWARD the active pole side (-side * yaw) so shoulders open cleanly toward the pole
     const targetTorsoPitch = act * (sweepCos * 0.18 * dir + 0.10) + (1 - act) * 0.04;
-    const targetTorsoYaw = -side * (0.24 + act * 0.16) - turnInput * 0.10;
+    const targetTorsoYaw = -side * (0.24 + act * 0.16) - turnInput * 0.10 - reach * 0.74;
     const targetTorsoRoll = -side * act * (liftSin > 0 ? liftSin * 0.08 : -0.03);
 
     this.torsoGroup.rotation.x = THREE.MathUtils.lerp(this.torsoGroup.rotation.x, targetTorsoPitch, Math.min(1, dt * 8));
@@ -764,6 +763,7 @@ export class BoatAndBoatman {
     // Outer arm takes lower grip, inner arm takes upper grip (natural punting grip!)
     const leftTarget = side > 0 ? upperHandTarget : lowerHandTarget;
     const rightTarget = side > 0 ? lowerHandTarget : upperHandTarget;
+    const releasingFish = this.fishRelease.aimHand(rightTarget, this.characterRoot, time);
 
     // Helper: enforce anatomical torso cylinder clearance so elbows never pass inside the ribcage
     const enforceTorsoClearance = (pt, armSign) => {
@@ -822,6 +822,7 @@ export class BoatAndBoatman {
     this.rightArm.wrist.position.copy(rightTarget);
     this.rightArm.hand.position.copy(rightTarget);
     this.rightArm.hand.quaternion.setFromUnitVectors(this._tmpUp, poleAxis);
+    this.rightArm.hand.rotateZ(-releasingFish * 0.6);
 
     // 3. Water entry/exit ripples, droplets, and soft splash audio when pole hits water!
     this.poleGroup.updateMatrixWorld(true);

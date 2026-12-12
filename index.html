@@ -155,30 +155,33 @@
       </header>
 
       <div id="top-right-controls">
+        <button id="btn-catch-book" class="round-btn" aria-label="Fish log" title="Fish log" aria-haspopup="dialog">
+          <img src="/ui/fish-log.png" width="30" height="30" alt="" />
+        </button>
         <button id="btn-hud-settings" class="pill-btn">Settings</button>
       </div>
 
       <div id="shrine-toast" aria-live="polite"></div>
 
-      <div id="fishing-hud">
-        <section id="fishing-controls" aria-label="Cormorant fishing" hidden>
-          <p id="fishing-status"></p>
-          <button id="btn-fish" class="pill-btn" disabled hidden>Send cormorant <kbd class="desktop-only">F</kbd></button>
-        </section>
-        <button id="btn-catch-book" class="pill-btn" aria-haspopup="dialog">Fish log</button>
-      </div>
+      <button id="btn-fish" class="round-btn" aria-label="Send cormorant" title="Send cormorant" disabled hidden>
+        <img src="/ui/cormorant.png" width="54" height="54" alt="" />
+      </button>
 
       <dialog id="catch-book" aria-labelledby="catch-book-title">
         <header>
           <h2 id="catch-book-title">Fish log</h2>
           <form method="dialog"><button class="pill-btn" autofocus>Close</button></form>
         </header>
+        <p id="fish-progress"></p>
         <p id="empty-catch-book">Awaken an unlit shrine and send the cormorant to log your first catch.</p>
-        <details id="fish-bests" hidden>
-          <summary>Personal bests by species</summary>
-          <dl id="fish-best-list"></dl>
+        <details class="fish-history" hidden>
+          <summary>Catch history</summary>
+          <ul id="catch-list" class="fish-log-list" aria-label="Catch history, newest first"></ul>
         </details>
-        <ol id="catch-list" aria-label="Catch history, newest first" reversed></ol>
+        <section aria-labelledby="fish-collection-heading">
+          <h3 id="fish-collection-heading">Species &amp; personal bests</h3>
+          <ul id="fish-collection" class="fish-log-list"></ul>
+        </section>
       </dialog>
 
       <!-- Touch controls for either orientation -->
@@ -192,13 +195,6 @@
       </div>
 
       <div id="hud-bottom">
-        <div id="status-readout">
-          <span id="distance-label">0 m</span>
-          <span class="dot">·</span>
-          <span id="shrines-label">0 shrines lit</span>
-          <span class="dot desktop-only">·</span>
-          <span id="stroke-state" class="desktop-only">Resting on still waters</span>
-        </div>
         <div id="controls-hint">
           <span><kbd>W</kbd><kbd>S</kbd> Punt</span>
           <span><kbd>A</kbd><kbd>D</kbd> Steer</span>

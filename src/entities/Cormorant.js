@@ -314,10 +314,12 @@ export class Cormorant {
     );
     this.droppedFish.rotation.set(Math.PI * fall / 2, slot * 0.86, -0.3 * (1 - fall));
     if (progress >= 0.72) {
-      if (this.catchPile.children.length > 4) this.catchPile.children[0].removeFromParent();
-      this.basketSlot = (slot + 1) % 4;
+      const keep = onCatch({ species: fish.userData.species, grams: fish.userData.grams }, this.droppedFish) !== false;
+      if (keep) {
+        if (this.catchPile.children.length > 4) this.catchPile.children[0].removeFromParent();
+        this.basketSlot = (slot + 1) % 4;
+      }
       this.droppedFish = null;
-      onCatch({ species: fish.userData.species, grams: fish.userData.grams });
     }
   }
 
