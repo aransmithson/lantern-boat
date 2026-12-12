@@ -20,7 +20,7 @@ export const FISH_SPECIES = [
     script: 'A striped snakehead. I watch for its nose in the shallows; it comes up for a breath.'
   },
   {
-    name: 'Climbing perch', localName: 'Cá rô đồng', grams: [65, 320],
+    name: 'Climbing perch', localName: 'Cá rô đồng', grams: [65, 320], favorsReeds: true,
     color: 0x96ae80, fin: 0x526445, length: 0.32, depth: 0.11, fork: 0.02,
     profile: 'perch', pattern: 'blotches',
     script: 'Little climbing perch. It can wriggle over damp ground when its pool dries out.'
@@ -32,7 +32,7 @@ export const FISH_SPECIES = [
     script: 'A marble goby. Against the riverbed it looks like an old stone, right up until it moves.'
   },
   {
-    name: 'Snakeskin gourami', localName: 'Cá sặc rằn', grams: [80, 310],
+    name: 'Snakeskin gourami', localName: 'Cá sặc rằn', grams: [80, 310], favorsReeds: true,
     color: 0xa8ae86, fin: 0x5d7668, length: 0.35, depth: 0.105, fork: 0.018,
     profile: 'gourami', pattern: 'snakeskin',
     script: 'Snakeskin gourami. Look for the dark stripe down its side and those two long feelers.'
@@ -89,7 +89,7 @@ export const FISH_SPECIES = [
     script: 'That dark mark below the fin gives away a Hampala barb. I’ve seen them chase fry through fast water.'
   },
   {
-    name: 'Moonlight gourami', localName: 'Cá sặc điệp', scientificName: 'Trichopodus microlepis', grams: [20, 75],
+    name: 'Moonlight gourami', localName: 'Cá sặc điệp', scientificName: 'Trichopodus microlepis', grams: [20, 75], favorsReeds: true,
     color: 0xc1dfce, fin: 0x82a7a3, length: 0.31, depth: 0.093, fork: 0.036,
     profile: 'gourami',
     script: 'Moonlight gourami. It holds so still among the weeds you could mistake it for a reflection.'
@@ -107,7 +107,7 @@ export const FISH_SPECIES = [
     script: 'Look at that zigzag down its back. The spiny eel likes to disappear into the sand.'
   },
   {
-    name: 'Banded leaffish', localName: 'Cá rô biển', scientificName: 'Pristolepis fasciata', grams: [70, 380],
+    name: 'Banded leaffish', localName: 'Cá rô biển', scientificName: 'Pristolepis fasciata', grams: [70, 380], favorsReeds: true,
     color: 0xbba45f, fin: 0x807044, length: 0.32, depth: 0.108, fork: 0.005,
     profile: 'perch', pattern: 'bars',
     script: 'A banded leaffish. That flat body and those bars help it pass for a leaf in the reeds.'

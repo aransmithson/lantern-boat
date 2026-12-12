@@ -95,7 +95,35 @@ test('a returned fish leaves the basket, passes through the hand, and splashes d
   assert.ok(splashes[0].x > 2 && splashes[0].y < 0.02);
 });
 
-test('each launch can search for a different number of passes before diving', (t) => {
+test('a perched cormorant takes notice of a school and reed catches remain optional', (t) => {
+  const scene = new THREE.Scene();
+  const hull = new THREE.Group();
+  scene.add(hull);
+  const bird = new Cormorant(scene, hull);
+  const school = { x: 9, z: -14 };
+  const water = { addRipple() {} };
+  bird.update(1, 0, water, () => {}, undefined, [], school);
+  assert.ok(bird.model.neck.rotation.y < -0.2, 'looks toward the school');
+  assert.ok(bird.model.neck.rotation.x < -0.15, 'leans forward');
+  bird.update(1, 0, water, () => {});
+  assert.ok(Math.abs(bird.model.neck.rotation.y) < 0.1, 'returns to its resting pose');
+  assert.deepEqual(bird.root.position, PERCH);
+
+  const target = new THREE.Vector3(2, 0, -7);
+  const nonReed = FISH_SPECIES.findIndex((fish) => !fish.favorsReeds);
+  let random = 0;
+  t.mock.method(Math, 'random', () => random);
+  bird.catchDeck = [nonReed, 1];
+  bird.launch(target, null, 'reeds');
+  assert.ok(FISH_SPECIES[bird.catchIndex].favorsReeds);
+  bird.reset();
+  random = 0.99;
+  bird.catchDeck = [nonReed];
+  bird.launch(target, null, 'reeds');
+  assert.equal(bird.catchIndex, nonReed);
+});
+
+test('every launch searches for three seconds before entering the dive', (t) => {
   const scene = new THREE.Scene();
   const hull = new THREE.Group();
   scene.add(hull);
@@ -106,8 +134,7 @@ test('each launch can search for a different number of passes before diving', (t
   let roll = 0.1;
   t.mock.method(Math, 'random', () => roll);
 
-  const searchDurations = [];
-  for (const value of [0, 1 - Number.EPSILON, 0.5]) {
+  for (const value of [0, 1 - Number.EPSILON]) {
     roll = value;
     bird.reset();
     bird.launch(target);
@@ -118,12 +145,8 @@ test('each launch can search for a different number of passes before diving', (t
     }
     assert.equal(bird.phase, 'diving');
     assert.ok(bird.root.position.distanceTo(bird.orbitStart) < 0.001, 'finish the pass at the dive entry');
-    searchDurations.push(searching);
+    assert.ok(Math.abs(searching - 3) <= dt, `Search took ${searching}s`);
   }
-  const [quick, long, medium] = searchDurations;
-  assert.ok(Math.abs(quick - 3) <= dt, `Quick search: ${quick}s`);
-  assert.ok(Math.abs(medium - 5.5) <= dt, `Medium search: ${medium}s`);
-  assert.ok(Math.abs(long - 8) <= dt, `Long search: ${long}s`);
 });
 
 test('each trip circles, dives, swims back, and drops one fish before reperching', () => {

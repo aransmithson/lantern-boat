@@ -12,7 +12,9 @@ A meditative, moonlit Three.js exploration game set in an infinite procedurally 
 
 ## Cormorant Fishing
 
-Glide close to an unlit river shrine or a lantern-lit ruin. Fish gather at each new site for 60 seconds; press `F` or tap **Send cormorant** while you're nearby. The lantern stays lit after the school disperses, but you'll need to find another site to fish again.
+Follow the drifting lantern to the first shrine. Fish there wait until your first launch; after that, the school lasts 60 seconds, just like other new fishing spots. Watch for rings on the water and the bird leaning toward a school, then press `F` or tap **Send cormorant** while you're nearby. The shrine stays lit after the school disperses, but you'll need to find another site to fish again.
+
+Reeds and clusters of lily pads mark shallows where fish like climbing perch and gouramis turn up more often. Every species can still appear in open water, which offers a broader mix.
 
 The cormorant circles above the trees, picks a different patch of open water, and dives. It swims back, hops aboard, and drops the fish into the basket. The fisherman keeps the first of each species and releases duplicates. Released fish still count toward weight records. The **Fish log** shows which species you've found, your personal bests, and your full catch history.
 

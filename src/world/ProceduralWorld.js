@@ -301,11 +301,11 @@ export class ProceduralWorld {
     }
 
     // Extra floating lily clusters along open water edges
-    if (hash2D(cx, cz, this.seed + 888) > 0.45) {
+    if (hash2D(cx, cz, this.seed + 888) > 0.28) {
       const lx = baseX + rand() * CHUNK_SIZE;
       const lz = baseZ + rand() * CHUNK_SIZE;
       if (!this._isInHeroExclusionZone(lx, lz)) {
-        const count = 3 + Math.floor(rand() * 4);
+        const count = 5 + Math.floor(rand() * 4);
         for (let i = 0; i < count; i++) {
           const a = rand() * Math.PI * 2;
           const d = rand() * 2.4;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { applyAtmosphericFog } from '../scene/AtmosphereFog.js';
 import { hash2D, hash2DInt, mulberry32 } from '../utils/noise.js';
+import { FIRST_SHRINE_ID, fishingHabitat } from '../entities/ShrineFishing.js';
+import { addReedShallows, createReedAssets } from './ReedShallows.js';
 
 const SHRINE_CHUNK_SIZE = 72;
 const ACTIVE_SHRINE_RADIUS = 2;
@@ -158,7 +160,7 @@ function buildShrineStructure(materials) {
 }
 
 export class SubmergedShrineSystem {
-  constructor(scene, seed = 2026) {
+  constructor(scene, seed = 2026, lilies = null) {
     this.scene = scene;
     this.seed = seed;
     this.root = new THREE.Group();
@@ -169,6 +171,8 @@ export class SubmergedShrineSystem {
     this.flyingEmbers = [];
     this.sparkBursts = [];
     this.colliders = [];
+    this.lilies = lilies;
+    this.reeds = createReedAssets();
 
     this._createSharedMaterials();
     this._createShrineLightPool();
@@ -288,7 +292,7 @@ export class SubmergedShrineSystem {
 
   _placeHeroShrine() {
     // First inviting river shrine visible softly ahead down the opening misty channel
-    this._addShrine('hero-shrine-0', 8.2, -32.5, 0.45);
+    this._addShrine(FIRST_SHRINE_ID, 8.2, -32.5, 0.45);
   }
 
   _addShrine(id, x, z, rotY) {
@@ -299,11 +303,14 @@ export class SubmergedShrineSystem {
     this.root.add(built.group);
 
     const alreadyLit = this.litIds.has(id);
+    const habitat = fishingHabitat({ id, x, z }, 'shrine');
     const shrine = {
       id,
       x,
       z,
       group: built.group,
+      habitat,
+      pads: habitat === 'reeds' ? addReedShallows(built.group, this.reeds, this.lilies) : null,
       lanternMat: built.lanternMat,
       unlitHalo: built.unlitHalo,
       litHalo: built.litHalo,
@@ -362,7 +369,7 @@ export class SubmergedShrineSystem {
   _streamAround(focusPos) {
     const cx0 = Math.floor(focusPos.x / SHRINE_CHUNK_SIZE);
     const cz0 = Math.floor(focusPos.z / SHRINE_CHUNK_SIZE);
-    const needed = new Set(['hero-shrine-0']);
+    const needed = new Set([FIRST_SHRINE_ID]);
 
     for (let dx = -ACTIVE_SHRINE_RADIUS; dx <= ACTIVE_SHRINE_RADIUS; dx++) {
       for (let dz = -ACTIVE_SHRINE_RADIUS; dz <= ACTIVE_SHRINE_RADIUS; dz++) {
@@ -389,6 +396,7 @@ export class SubmergedShrineSystem {
     for (const [id, shrine] of this.shrines.entries()) {
       if (!needed.has(id)) {
         this._releaseShrineLight(shrine);
+        shrine.pads?.dispose();
         this.root.remove(shrine.group);
         this.shrines.delete(id);
         removed = true;
@@ -417,6 +425,7 @@ export class SubmergedShrineSystem {
     this.seed = newSeed;
     for (const s of this.shrines.values()) {
       this._releaseShrineLight(s);
+      s.pads?.dispose();
       this.root.remove(s.group);
     }
     this.shrines.clear();

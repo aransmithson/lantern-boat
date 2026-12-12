@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {
   captureJourney, JOURNEY_SAVE_KEY, readJourneySave, restoreFishingSchools, writeJourneySave,
 } from '../src/entities/JourneySave.js';
-import { ShrineFishing } from '../src/entities/ShrineFishing.js';
+import { FIRST_SHRINE_ID, SCHOOL_SECONDS, ShrineFishing } from '../src/entities/ShrineFishing.js';
 import { SubmergedShrineSystem } from '../src/world/SubmergedShrines.js';
 
 function memoryStorage() {
@@ -18,9 +18,10 @@ function memoryStorage() {
 test('a journey save restores progress and gives active schools only their remaining time', () => {
   const fishing = new ShrineFishing();
   const ruin = { id: 'ruin:1,3', x: 30, z: -30 };
+  fishing.attract({ id: FIRST_SHRINE_ID, x: 8.2, z: -32.5 }, 5);
+  fishing.recordLaunch(fishing.schools.get(FIRST_SHRINE_ID), { x: 16, z: -25 }, 5);
   fishing.visitRuin(ruin, 40);
   fishing.schools.get(ruin.id).lastDive = { x: 28, z: -34 };
-  fishing.attract({ id: 'hero-shrine-0', x: 8.2, z: -32.5 }, 5);
 
   const storage = memoryStorage();
   storage.setItem('song-hoa-catches', '["Silver barb"]');
@@ -42,12 +43,33 @@ test('a journey save restores progress and gives active schools only their remai
   restoreFishingSchools(resumed, saved, 12);
   assert.equal(resumed.schools.size, 1);
   assert.deepEqual(resumed.nearby(ruin, 46.9), {
-    source: 'ruin', x: 30, z: -30, until: 47, lastDive: { x: 28, z: -34 },
+    source: 'ruin', habitat: 'open', x: 30, z: -30, until: 47, lastDive: { x: 28, z: -34 },
   });
   assert.equal(resumed.nearby(ruin, 47), null);
   assert.equal(resumed.visitRuin(ruin, 47), false);
   assert.equal(storage.getItem('song-hoa-catches'), '["Silver barb"]');
   assert.equal(storage.getItem('song-hoa-treasures'), '["silver-mirror"]');
+});
+
+test('the first shrine still offers an untimed hunt after reloading, until the first launch', () => {
+  const shrine = { id: FIRST_SHRINE_ID, x: 8.2, z: -32.5 };
+  const fishing = new ShrineFishing();
+  fishing.attract(shrine, 5);
+  const snapshot = captureJourney({
+    seed: 2026,
+    boat: { position: shrine, heading: 0, lanternOn: true },
+    shrines: { litIds: new Set([shrine.id]) },
+    shrineFishing: fishing,
+  }, 180);
+  assert.equal(snapshot.fishingSchools[0].remainingSeconds, null);
+  const resumed = new ShrineFishing();
+  restoreFishingSchools(resumed, JSON.parse(JSON.stringify(snapshot)), 12);
+  const school = resumed.nearby(shrine, 120);
+  assert.equal(school.habitat, 'reeds');
+  assert.equal(school.until, null);
+  resumed.recordLaunch(school, { x: 14, z: -28 }, 120);
+  assert.equal(resumed.firstLaunchPending, false);
+  assert.equal(resumed.nearby(shrine, 120 + SCHOOL_SECONDS), null);
 });
 
 test('invalid or unavailable storage cannot load or overwrite a saved journey', () => {

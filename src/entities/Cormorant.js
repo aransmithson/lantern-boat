@@ -6,13 +6,11 @@ import { createTreasureModel } from './TreasureModel.js';
 
 export const CANOPY_FLIGHT_HEIGHT = 34;
 const ORBIT_RADIUS = 5;
-const MIN_SEARCH_SECONDS = 3;
-const MAX_SEARCH_SECONDS = 8;
 const WATERLINE = -0.19;
 const STRETCH_SECONDS = 1.65;
 const TRIP = [
   { phase: 'outbound', duration: 3.8 },
-  { phase: 'circling' },
+  { phase: 'circling', duration: 3 },
   { phase: 'diving', duration: 2.25 },
   { phase: 'underwater', duration: 0.9 },
   { phase: 'surfacing', duration: 0.72 },
@@ -22,7 +20,8 @@ const TRIP = [
   { phase: 'reperching', duration: 0.72 },
   { phase: 'drying', duration: 4.4 }
 ];
-const { lerp, smoothstep } = THREE.MathUtils;
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+const REED_FISH = FISH_SPECIES.flatMap((fish, index) => fish.favorsReeds ? [index] : []);
 
 export class Cormorant {
   constructor(scene, hull, weave) {
@@ -48,6 +47,7 @@ export class Cormorant {
     this.target = new THREE.Vector3();
     this.direction = new THREE.Vector3();
     this.previous = new THREE.Vector3();
+    this.perchLook = new THREE.Vector3();
     this.sprayOrigin = new THREE.Vector3();
     this.droplets = new THREE.Group();
     const dropGeometry = new THREE.SphereGeometry(0.025, 6, 4);
@@ -73,6 +73,8 @@ export class Cormorant {
     this.stage = -1;
     this.stageTime = 0;
     this.perchTime = 0;
+    this.alertness = 0;
+    this.perchYaw = 0;
     this.nextStretch = 6 + Math.random() * 1.5;
     this.droplets.visible = false;
     this.catchIndex = -1;
@@ -95,12 +97,12 @@ export class Cormorant {
     this.root.visible = true;
   }
 
-  launch(target, treasure) {
+  launch(target, treasure, habitat = 'open') {
     if (this.busy) return false;
     if (this.cargo) this.cargo.visible = false;
     if (this.treasure) this.cargo.removeFromParent();
     this.treasure = treasure ?? null;
-    this.cargo = treasure ? this.prepareTreasure(treasure) : this.prepareFish();
+    this.cargo = treasure ? this.prepareTreasure(treasure) : this.prepareFish(habitat);
     this.target.copy(target);
     this.takeoffSpread = this.wingSpread;
     this.scene.attach(this.root);
@@ -108,7 +110,6 @@ export class Cormorant {
     this.direction.subVectors(target, this.start).setY(0).normalize();
     this.radial.set(-this.direction.z, 0, this.direction.x);
     this.orbitStart.copy(this.target).addScaledVector(this.radial, ORBIT_RADIUS).setY(CANOPY_FLIGHT_HEIGHT);
-    this.searchDuration = lerp(MIN_SEARCH_SECONDS, MAX_SEARCH_SECONDS, Math.random());
     this.stage = 0;
     this.stageTime = 0;
     this.wakeTime = 0;
@@ -125,16 +126,25 @@ export class Cormorant {
     return model;
   }
 
-  prepareFish() {
+  prepareFish(habitat) {
     if (!this.catchDeck.length) {
       this.catchDeck = this.model.fish.map((_, index) => index);
       for (let i = this.catchDeck.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [this.catchDeck[i], this.catchDeck[j]] = [this.catchDeck[j], this.catchDeck[i]];
       }
-      if (this.catchDeck.at(-1) === this.catchIndex) this.catchDeck.reverse();
     }
-    this.catchIndex = this.catchDeck.pop();
+    // Reeds can add a locally favored catch without removing anything from the regular deck.
+    const last = this.catchDeck.length - 1;
+    if (last > 0 && this.catchDeck[last] === this.catchIndex) {
+      [this.catchDeck[0], this.catchDeck[last]] = [this.catchDeck[last], this.catchDeck[0]];
+    }
+    const reedChoices = habitat === 'reeds' && Math.random() < 0.45
+      ? REED_FISH.filter((index) => index !== this.catchIndex && (last > 0 || index !== this.catchDeck[0]))
+      : [];
+    this.catchIndex = reedChoices.length
+      ? reedChoices[Math.floor(Math.random() * reedChoices.length)]
+      : this.catchDeck.pop();
     const type = FISH_SPECIES[this.catchIndex];
     const grams = weighFish(type);
     const [min, max] = type.grams;
@@ -144,16 +154,14 @@ export class Cormorant {
     return model;
   }
 
-  update(dt, time, water, onCatch, onSplash, obstacles = []) {
+  update(dt, time, water, onCatch, onSplash, obstacles = [], nearbySchool = null) {
     this.updateSpray(time);
     if (!this.busy) {
-      this.updatePerch(dt, time);
+      this.updatePerch(dt, time, nearbySchool);
       return;
     }
 
-    const stage = TRIP[this.stage];
-    const { phase } = stage;
-    const duration = phase === 'circling' ? this.searchDuration : stage.duration;
+    const { phase, duration } = TRIP[this.stage];
     this.stageTime += dt;
     let t = duration ? Math.min(1, this.stageTime / duration) : 0;
     const { position } = this.root;
@@ -169,9 +177,7 @@ export class Cormorant {
         spread = lerp(this.takeoffSpread, 1, smoothstep(t, 0, 0.23));
         break;
       case 'circling': {
-        // Longer searches use a second full pass instead of turning much more slowly.
-        const passes = duration >= (MIN_SEARCH_SECONDS + MAX_SEARCH_SECONDS) / 2 ? 2 : 1;
-        const angle = t * passes * Math.PI * 2;
+        const angle = t * Math.PI * 2;
         position.copy(this.target)
           .addScaledVector(this.radial, ORBIT_RADIUS * Math.cos(angle))
           .addScaledVector(this.direction, ORBIT_RADIUS * Math.sin(angle));
@@ -287,13 +293,24 @@ export class Cormorant {
     }
   }
 
-  updatePerch(dt, time) {
+  updatePerch(dt, time, nearbySchool) {
     this.perchTime += dt;
     const stretchTime = this.perchTime - this.nextStretch;
     const spread = smoothstep(stretchTime, 0, 0.42) * (1 - smoothstep(stretchTime, 1.18, STRETCH_SECONDS));
     const flap = Math.sin((stretchTime - 0.45) * Math.PI * 5) * smoothstep(stretchTime, 0.36, 0.55);
     this.pose(time, spread, 0, 1);
     this.tiltPerchedWings(spread, 0.09 + flap * 0.25);
+    let targetYaw = 0;
+    if (nearbySchool) {
+      this.hull.worldToLocal(this.perchLook.set(nearbySchool.x, 0, nearbySchool.z)).sub(PERCH);
+      targetYaw = clamp(Math.atan2(-this.perchLook.x, -this.perchLook.z), -1.05, 1.05);
+    }
+    const ease = 1 - Math.exp(-dt * 4);
+    this.perchYaw = lerp(this.perchYaw, targetYaw, ease);
+    this.alertness = lerp(this.alertness, nearbySchool ? 1 : 0, ease);
+    this.model.neck.rotation.y = lerp(this.model.neck.rotation.y, this.perchYaw, this.alertness);
+    this.model.neck.rotation.x -= 0.27 * this.alertness;
+    this.model.head.rotation.x += 0.18 * this.alertness;
     if (stretchTime >= STRETCH_SECONDS) {
       this.nextStretch += STRETCH_SECONDS + 12 + Math.random() * 8;
     }

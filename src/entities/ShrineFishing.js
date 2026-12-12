@@ -1,5 +1,13 @@
+import { hash2D } from '../utils/noise.js';
+
 export const SCHOOL_SECONDS = 60;
 export const SCHOOL_RADIUS = 26;
+export const FIRST_SHRINE_ID = 'hero-shrine-0';
+
+export function fishingHabitat(site, source) {
+  return source === 'shrine' && (site.id === FIRST_SHRINE_ID || hash2D(Math.floor(site.x), Math.floor(site.z), 1949) < 0.45)
+    ? 'reeds' : 'open';
+}
 
 export function pickDiveSpot(school, boat, obstacles, random = Math.random) {
   let fallback = null;
@@ -27,6 +35,9 @@ export function pickDiveSpot(school, boat, obstacles, random = Math.random) {
 export class ShrineFishing {
   schools = new Map();
   visitedRuins = new Set();
+  firstLaunchPending = true;
+  rippleSchool = null;
+  nextRippleAt = 0;
 
   attract(shrine, time) {
     this.startSchool(shrine, 'shrine', time);
@@ -40,19 +51,28 @@ export class ShrineFishing {
   }
 
   startSchool(site, source, time) {
-    this.schools.set(site.id, { x: site.x, z: site.z, source, until: time + SCHOOL_SECONDS });
+    const holdOpen = source === 'shrine' && site.id === FIRST_SHRINE_ID && this.firstLaunchPending;
+    this.schools.set(site.id, { x: site.x, z: site.z, source, habitat: fishingHabitat(site, source), until: holdOpen ? null : time + SCHOOL_SECONDS });
+  }
+
+  recordLaunch(school, spot, time) {
+    school.lastDive = spot;
+    this.firstLaunchPending = false;
+    const intro = this.schools.get(FIRST_SHRINE_ID);
+    if (intro?.until === null) intro.until = time + SCHOOL_SECONDS;
   }
 
   reset() {
     this.schools.clear();
     this.visitedRuins.clear();
+    this.rippleSchool = null;
   }
 
   nearby(position, time) {
     let nearest = null;
     let bestDistance = SCHOOL_RADIUS;
     for (const [id, school] of this.schools) {
-      if (school.until <= time) {
+      if (school.until !== null && school.until <= time) {
         this.schools.delete(id);
         continue;
       }
@@ -63,5 +83,19 @@ export class ShrineFishing {
       }
     }
     return nearest;
+  }
+
+  showRipples(school, boat, time, water) {
+    if (this.rippleSchool !== school) {
+      this.rippleSchool = school;
+      this.nextRippleAt = time;
+    }
+    if (!school || time < this.nextRippleAt) return;
+    this.nextRippleAt = time + 2.1;
+    const angle = Math.atan2(boat.z - school.z, boat.x - school.x) + 0.48 * Math.sin(time * 1.3);
+    const x = school.x + 4.5 * Math.cos(angle);
+    const z = school.z + 4.5 * Math.sin(angle);
+    water.addRipple(x, z, time, 0.52);
+    water.addRipple(x - 0.8 * Math.sin(angle), z + 0.8 * Math.cos(angle), time - 0.18, 0.29);
   }
 }

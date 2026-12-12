@@ -212,6 +212,29 @@ export class FloatingLanternSystem {
     return { group, flame, halo };
   }
 
+  updateShrineGuide(shrine, boat, time) {
+    if (!shrine || Math.hypot(boat.x - shrine.x, boat.z - shrine.z) > 42) {
+      if (this.shrineGuide) this.shrineGuide.visible = false;
+      return;
+    }
+    if (!this.shrineGuide) {
+      this.shrineGuide = this._createSkyLanternMesh().group;
+      this.shrineGuide.name = 'First shrine guide';
+      this.root.add(this.shrineGuide);
+    }
+    const progress = (time % 11) / 11;
+    const fade = THREE.MathUtils.smoothstep(progress, 0, 0.13) *
+      (1 - THREE.MathUtils.smoothstep(progress, 0.82, 1));
+    this.shrineGuide.visible = fade > 0.015;
+    this.shrineGuide.scale.setScalar(fade * 0.85);
+    this.shrineGuide.position.set(
+      THREE.MathUtils.lerp(2.4, shrine.x, progress) + 0.6 * Math.sin(progress * Math.PI * 2),
+      1.8 + 0.55 * progress + Math.sin(time * 1.8) * 0.15,
+      THREE.MathUtils.lerp(-8, shrine.z + 1, progress)
+    );
+    this.shrineGuide.rotation.y = time * 0.32;
+  }
+
   releaseFromPosition(x, y, z, time, waterSystem, audioSystem) {
     const { group, flame, halo } = this._createSkyLanternMesh();
     group.position.set(x, y, z);

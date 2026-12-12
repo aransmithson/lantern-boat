@@ -6,7 +6,7 @@ import { RiverRuins, RUIN_VISIT_RADIUS } from './world/RiverRuins.js';
 import { SubmergedShrineSystem } from './world/SubmergedShrines.js';
 import { BoatAndBoatman } from './entities/BoatAndBoatman.js';
 import { Cormorant } from './entities/Cormorant.js';
-import { ShrineFishing, pickDiveSpot } from './entities/ShrineFishing.js';
+import { FIRST_SHRINE_ID, ShrineFishing, pickDiveSpot } from './entities/ShrineFishing.js';
 import { FloatingLanternSystem } from './entities/FloatingLanterns.js';
 import { CameraController } from './scene/CameraController.js';
 import { CollectiblePreview } from './scene/CollectiblePreview.js';
@@ -207,8 +207,7 @@ function toggleLantern() {
   boat.setLanternOn(!boat.lanternOn);
 }
 
-function updateFishingHUD() {
-  const school = shrineFishing.nearby(boat.position, elapsed);
+function updateFishingHUD(school = shrineFishing.nearby(boat.position, elapsed)) {
   btnFish.hidden = !school || cormorant.busy;
   btnFish.disabled = gameState !== 'playing' || settingsOpen || journal.open || btnFish.hidden;
 }
@@ -222,8 +221,11 @@ function sendCormorant() {
     showToast('No clear water to dive into here');
     return;
   }
-  if (cormorant.launch(new THREE.Vector3(spot.x, 0, spot.z), journal.rollTreasure(school.source))) school.lastDive = spot;
-  updateFishingHUD();
+  if (cormorant.launch(new THREE.Vector3(spot.x, 0, spot.z), journal.rollTreasure(school.source), school.habitat)) {
+    shrineFishing.recordLaunch(school, spot, elapsed);
+    saveJourney();
+  }
+  updateFishingHUD(school);
 }
 
 function recordCatch(catchEntry, fish) {
@@ -289,6 +291,7 @@ function startJourney() {
   uiOverlay.classList.remove('title-hidden');
   uiOverlay.inert = uiOverlay.classList.contains('hidden-ui');
   syncSettingsUI();
+  if (!savedJourney && shrineFishing.firstLaunchPending) showToast('Follow the floating lantern to the first shrine');
   saveJourney();
 }
 
@@ -673,7 +676,6 @@ function animate() {
 
   // Update boat physics & IK punting animation
   boat.update(dt, elapsed, input, allColliders, water, audio);
-  cormorant.update(dt, elapsed, water, recordCatch, (strength) => audio.playFishJump(strength * 0.75), allColliders);
 
   // Stream procedural flooded forest chunks around the boat
   world.update(boat.position, elapsed);
@@ -686,23 +688,35 @@ function animate() {
     water,
     audio,
     (_, shrine) => {
-      showToast('River shrine awakened · Fish are gathering');
       if (shrine) {
         shrineFishing.attract(shrine, elapsed);
+        if (shrine.id === FIRST_SHRINE_ID && shrineFishing.firstLaunchPending) {
+          showToast('Fish are gathering. Send your cormorant when you’re ready.');
+        } else {
+          showToast(shrine.habitat === 'reeds' ? 'Reed shallows · Fish are gathering' : 'Open water · Fish are gathering');
+        }
         floatingLanterns.releaseFromPosition(shrine.x, 2.35, shrine.z, elapsed, water, audio);
       }
     },
     gameState === 'playing'
   );
   ruins.update(boat.position, world.colliders, shrines.colliders, elapsed);
+  let school = null;
+  let guideShrine = null;
   if (gameState === 'playing') {
     const ruin = ruins.nearest(boat.position, RUIN_VISIT_RADIUS);
     if (ruin && shrineFishing.visitRuin(ruin, elapsed)) {
       showToast(`${ruin.model.name} · Better treasure odds here`);
     }
-    updateFishingHUD();
+    school = shrineFishing.nearby(boat.position, elapsed);
+    const firstShrine = shrines.shrines.get(FIRST_SHRINE_ID);
+    if (shrineFishing.firstLaunchPending && !firstShrine.lit && !firstShrine.lighting) guideShrine = firstShrine;
     if (elapsed >= nextSaveAt) saveJourney();
   }
+  cormorant.update(dt, elapsed, water, recordCatch, (strength) => audio.playFishJump(strength * 0.75), allColliders, school);
+  if (gameState === 'playing') updateFishingHUD(school);
+  shrineFishing.showRipples(school, boat.position, elapsed, water);
+  floatingLanterns.updateShrineGuide(guideShrine, boat.position, elapsed);
 
   // Drift released rising sky lanterns
   floatingLanterns.update(dt, elapsed);
@@ -739,7 +753,7 @@ async function boot() {
   setLoadingProgress(48, 'Growing the flooded blossom forest…');
   await nextFrame();
   world = new ProceduralWorld(scene, worldSeed);
-  shrines = new SubmergedShrineSystem(scene, worldSeed);
+  shrines = new SubmergedShrineSystem(scene, worldSeed, { geometry: world.lilyGeo, material: world.lilyMaterial });
   ruins = new RiverRuins(scene, worldSeed);
 
   setLoadingProgress(76, 'Crafting the sampan & silk lantern…');
