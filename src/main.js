@@ -333,8 +333,20 @@ function saveJourney() {
   nextSaveAt = elapsed + 4;
 }
 
-window.addEventListener('pagehide', saveJourney);
+function syncPageActivity() {
+  audio.setPageActive(document.visibilityState === 'visible' && document.hasFocus());
+}
+
+syncPageActivity();
+window.addEventListener('focus', syncPageActivity);
+window.addEventListener('blur', () => audio.setPageActive(false));
+window.addEventListener('pageshow', syncPageActivity);
+window.addEventListener('pagehide', () => {
+  audio.setPageActive(false);
+  saveJourney();
+});
 document.addEventListener('visibilitychange', () => {
+  syncPageActivity();
   if (document.visibilityState === 'hidden') saveJourney();
 });
 
@@ -712,7 +724,7 @@ function animate() {
 
   // Render final frame
   renderer.render(scene, camera);
-  const gameplayVisible = gameState === 'playing' && !settingsOpen && !uiOverlay.inert;
+  const gameplayVisible = audio.pageActive && gameState === 'playing' && !settingsOpen && !uiOverlay.inert;
   audio.setNarrationPaused(!gameplayVisible || journal.open);
   journal.update(dt, gameplayVisible);
 

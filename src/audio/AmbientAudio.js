@@ -11,6 +11,7 @@ export class AmbientAudio {
     this.speaking = false;
     this.musicEnabled = true;
     this.ambientEnabled = true;
+    this.pageActive = true;
     this.volume = 0.58;
 
     // Reactive water movement nodes
@@ -35,6 +36,7 @@ export class AmbientAudio {
    * Start the audio mixer from a user gesture without changing either track preference.
    */
   unlockOnInteraction() {
+    if (!this.pageActive) return;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
@@ -53,9 +55,25 @@ export class AmbientAudio {
       this._initMusicTrack();
       this._updateMusicGain(1.1);
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    this._playMusicIfEnabled();
+  }
+
+  setPageActive(active) {
+    if (this.pageActive === active) return;
+    this.pageActive = active;
+    if (!this.ctx) return;
+    if (active) {
+      this.ctx.resume().catch(() => {});
+      this._playMusicIfEnabled();
+    } else {
+      this.musicEl?.pause();
+      this.setNarrationPaused(true);
+      this.ctx.suspend().catch(() => {});
     }
+  }
+
+  _playMusicIfEnabled() {
     if (this.musicEnabled && this.musicEl?.paused) {
       this.musicEl.play().catch(() => {});
     }
@@ -98,17 +116,19 @@ export class AmbientAudio {
       }
       this.narrationEl = narration;
     }
-    this.narrationPaused = false;
     this.narrationEl.src = path;
-    this.narrationEl.play().catch(() => {});
+    this.narrationPaused = !this.pageActive;
+    if (!this.narrationPaused) this.narrationEl.play().catch(() => {});
   }
 
   setNarrationPaused(paused) {
     if (!this.narrationEl) return;
-    if (paused && !this.narrationEl.paused && !this.narrationEl.ended) {
-      this.narrationPaused = true;
-      this.narrationEl.pause();
-    } else if (!paused && this.narrationPaused) {
+    if (paused || !this.pageActive) {
+      if (!this.narrationEl.paused && !this.narrationEl.ended) {
+        this.narrationPaused = true;
+        this.narrationEl.pause();
+      }
+    } else if (this.narrationPaused) {
       this.narrationPaused = false;
       this.narrationEl.play().catch(() => {});
     }
@@ -314,7 +334,7 @@ export class AmbientAudio {
     this.currentTurn = turnRate;
     this.polePush = polePush;
 
-    if (!this.ambientEnabled || !this.ctx || !this.wakeGain) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx || !this.wakeGain) return;
     const now = this.ctx.currentTime;
 
     // Combine linear glide speed and hull turning slosh
@@ -332,7 +352,7 @@ export class AmbientAudio {
   }
 
   playPoleDip(intensity = 0.85) {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // Crisp, natural liquid water splash (multi-band splash spray + watery bubbles, no low thud)
@@ -346,7 +366,7 @@ export class AmbientAudio {
   }
 
   playPoleLift(intensity = 0.55) {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     this._playWaterSplashNoise(now, 0.34, 1750, 0.13 * intensity);
@@ -359,7 +379,7 @@ export class AmbientAudio {
   }
 
   playFishJump(intensity = 0.65) {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // Bright delicate liquid fish-leap splash + shimmering water droplets
@@ -370,7 +390,7 @@ export class AmbientAudio {
   }
 
   _playHullWaterLap(motion) {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const dur = 0.22 + Math.random() * 0.24;
     const freq = 420 + motion * 520 + (Math.random() - 0.5) * 180;
@@ -433,7 +453,7 @@ export class AmbientAudio {
   }
 
   playLanternRelease() {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // Soft warm flame/paper air-whoosh as the sky lantern lifts into the night breeze
@@ -459,7 +479,7 @@ export class AmbientAudio {
   }
 
   playShrineLit() {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // Resonant Vietnamese temple bell & lush ascending pentatonic harmonic swell
@@ -495,7 +515,7 @@ export class AmbientAudio {
   }
 
   _playSwampBullfrog() {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // 1 or 2 mellow, resonant distant bullfrog croaks ("rrrum-bumm")
@@ -556,7 +576,7 @@ export class AmbientAudio {
   }
 
   _playPondTreefrog() {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const chirps = 2 + Math.floor(Math.random() * 2);
     const freq = 920 + Math.random() * 340;
@@ -588,7 +608,7 @@ export class AmbientAudio {
   }
 
   _playNightCricketChirp() {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const carrierFreq = 3900 + Math.random() * 850;
     const pulses = 3 + Math.floor(Math.random() * 3);
@@ -662,7 +682,7 @@ export class AmbientAudio {
   }
 
   update(dt) {
-    if (!this.ambientEnabled || !this.ctx) return;
+    if (!this.pageActive || !this.ambientEnabled || !this.ctx) return;
 
     // 1. Periodic rhythmic hull water-laps whenever the boat is moving or turning
     const motion = Math.min(1.0, this.currentSpeed / 4.2 + this.currentTurn * 0.3);

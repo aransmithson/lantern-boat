@@ -95,6 +95,37 @@ test('a returned fish leaves the basket, passes through the hand, and splashes d
   assert.ok(splashes[0].x > 2 && splashes[0].y < 0.02);
 });
 
+test('each launch can search for a different number of passes before diving', (t) => {
+  const scene = new THREE.Scene();
+  const hull = new THREE.Group();
+  scene.add(hull);
+  const bird = new Cormorant(scene, hull);
+  const target = new THREE.Vector3(2, 0, -7);
+  const water = { addRipple() {} };
+  const dt = 0.02;
+  let roll = 0.1;
+  t.mock.method(Math, 'random', () => roll);
+
+  const searchDurations = [];
+  for (const value of [0, 1 - Number.EPSILON, 0.5]) {
+    roll = value;
+    bird.reset();
+    bird.launch(target);
+    let searching = 0;
+    for (let frame = 0; frame < 1000 && bird.phase !== 'diving'; frame++) {
+      if (bird.phase === 'circling') searching += dt;
+      bird.update(dt, frame * dt, water, () => {});
+    }
+    assert.equal(bird.phase, 'diving');
+    assert.ok(bird.root.position.distanceTo(bird.orbitStart) < 0.001, 'finish the pass at the dive entry');
+    searchDurations.push(searching);
+  }
+  const [quick, long, medium] = searchDurations;
+  assert.ok(Math.abs(quick - 3) <= dt, `Quick search: ${quick}s`);
+  assert.ok(Math.abs(medium - 5.5) <= dt, `Medium search: ${medium}s`);
+  assert.ok(Math.abs(long - 8) <= dt, `Long search: ${long}s`);
+});
+
 test('each trip circles, dives, swims back, and drops one fish before reperching', () => {
   const scene = new THREE.Scene();
   const hull = new THREE.Group();

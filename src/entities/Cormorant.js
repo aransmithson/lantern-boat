@@ -6,11 +6,13 @@ import { createTreasureModel } from './TreasureModel.js';
 
 export const CANOPY_FLIGHT_HEIGHT = 34;
 const ORBIT_RADIUS = 5;
+const MIN_SEARCH_SECONDS = 3;
+const MAX_SEARCH_SECONDS = 8;
 const WATERLINE = -0.19;
 const STRETCH_SECONDS = 1.65;
 const TRIP = [
   { phase: 'outbound', duration: 3.8 },
-  { phase: 'circling', duration: 4.2 },
+  { phase: 'circling' },
   { phase: 'diving', duration: 2.25 },
   { phase: 'underwater', duration: 0.9 },
   { phase: 'surfacing', duration: 0.72 },
@@ -106,6 +108,7 @@ export class Cormorant {
     this.direction.subVectors(target, this.start).setY(0).normalize();
     this.radial.set(-this.direction.z, 0, this.direction.x);
     this.orbitStart.copy(this.target).addScaledVector(this.radial, ORBIT_RADIUS).setY(CANOPY_FLIGHT_HEIGHT);
+    this.searchDuration = lerp(MIN_SEARCH_SECONDS, MAX_SEARCH_SECONDS, Math.random());
     this.stage = 0;
     this.stageTime = 0;
     this.wakeTime = 0;
@@ -148,7 +151,9 @@ export class Cormorant {
       return;
     }
 
-    const { phase, duration } = TRIP[this.stage];
+    const stage = TRIP[this.stage];
+    const { phase } = stage;
+    const duration = phase === 'circling' ? this.searchDuration : stage.duration;
     this.stageTime += dt;
     let t = duration ? Math.min(1, this.stageTime / duration) : 0;
     const { position } = this.root;
@@ -164,7 +169,9 @@ export class Cormorant {
         spread = lerp(this.takeoffSpread, 1, smoothstep(t, 0, 0.23));
         break;
       case 'circling': {
-        const angle = t * Math.PI * 2;
+        // Longer searches use a second full pass instead of turning much more slowly.
+        const passes = duration >= (MIN_SEARCH_SECONDS + MAX_SEARCH_SECONDS) / 2 ? 2 : 1;
+        const angle = t * passes * Math.PI * 2;
         position.copy(this.target)
           .addScaledVector(this.radial, ORBIT_RADIUS * Math.cos(angle))
           .addScaledVector(this.direction, ORBIT_RADIUS * Math.sin(angle));
