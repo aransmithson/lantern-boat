@@ -142,7 +142,7 @@ function showToast(text) {
 
 function syncSettingsUI() {
   if (!cameraController || !boat) return;
-  const soundOn = audio.enabled || !audio.userMuted;
+  const soundOn = audio.ambientEnabled;
   optSoundToggle.textContent = soundOn ? 'On' : 'Off';
   optSoundToggle.classList.toggle('active', soundOn);
   if (optMusicToggle) {
@@ -371,7 +371,7 @@ optVolume.addEventListener('input', (e) => {
   const pct = Number(e.target.value);
   optVolumeVal.textContent = `${pct}%`;
   audio.setVolume(pct / 100);
-  if (pct > 0 && !audio.enabled && !audio.userMuted) {
+  if (pct > 0 && !audio.ctx) {
     autoUnlockAudio();
   }
 });

@@ -2,13 +2,13 @@ export class AmbientAudio {
   constructor() {
     this.ctx = null;
     this.masterGain = null;
+    this.ambientGain = null;
     this.delayNode = null;
     this.musicEl = null;
     this.musicGain = null;
     this.journeyIntro = null;
     this.musicEnabled = true;
-    this.enabled = false;
-    this.userMuted = false;
+    this.ambientEnabled = true;
     this.volume = 0.58;
 
     // Reactive water movement nodes
@@ -30,27 +30,9 @@ export class AmbientAudio {
   }
 
   /**
-   * Automatically starts the nocturnal soundscape on the user's first click/keypress
-   * unless the user explicitly muted audio.
+   * Start the audio mixer from a user gesture without changing either track preference.
    */
   unlockOnInteraction() {
-    if (this.userMuted || this.enabled) return this.enabled;
-    this.enable();
-    return this.enabled;
-  }
-
-  toggle() {
-    if (!this.enabled) {
-      this.userMuted = false;
-      this.enable();
-    } else {
-      this.userMuted = true;
-      this.disable();
-    }
-    return this.enabled;
-  }
-
-  enable() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
@@ -58,21 +40,30 @@ export class AmbientAudio {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.0;
       this.masterGain.connect(this.ctx.destination);
+      this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.9);
+      this.ambientGain = this.ctx.createGain();
+      this.ambientGain.gain.value = Number(this.ambientEnabled);
+      this.ambientGain.connect(this.masterGain);
 
       this._createSpaceEcho();
       this._startNightWindAndWaterBed();
       this._startReactiveMovementWaterBus();
       this._initMusicTrack();
+      this._updateMusicGain(1.1);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
     }
-    this.enabled = true;
-    this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.9);
-    if (this.musicEl && this.musicEnabled) {
+    if (this.musicEnabled && this.musicEl?.paused) {
       this.musicEl.play().catch(() => {});
-      this.musicGain.gain.setTargetAtTime(0.78, this.ctx.currentTime, 1.1);
     }
+  }
+
+  toggle() {
+    this.ambientEnabled = !this.ambientEnabled;
+    this.unlockOnInteraction();
+    this.ambientGain?.gain.setTargetAtTime(Number(this.ambientEnabled), this.ctx.currentTime, 0.35);
+    return this.ambientEnabled;
   }
 
   _initMusicTrack() {
@@ -91,7 +82,7 @@ export class AmbientAudio {
   }
 
   playJourneyIntro() {
-    if (!this.enabled) return;
+    if (!this.ctx) return;
     if (!this.journeyIntro) {
       this.journeyIntro = new Audio('./audio/journey-intro.wav');
       this.ctx.createMediaElementSource(this.journeyIntro).connect(this.masterGain);
@@ -104,35 +95,23 @@ export class AmbientAudio {
     this.journeyIntro?.pause();
   }
 
+  _updateMusicGain(fade) {
+    if (!this.musicGain) return;
+    this.musicGain.gain.setTargetAtTime(this.musicEnabled ? 0.78 : 0, this.ctx.currentTime, fade);
+  }
+
   setVolume(norm) {
     this.volume = Math.max(0, Math.min(1, norm)) * 0.85;
-    if (this.enabled && this.ctx && this.masterGain) {
+    if (this.masterGain) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08);
     }
   }
 
   toggleMusic() {
     this.musicEnabled = !this.musicEnabled;
-    if (this.ctx && this.musicGain && this.musicEl) {
-      if (this.musicEnabled && this.enabled) {
-        this.musicEl.play().catch(() => {});
-        this.musicGain.gain.setTargetAtTime(0.78, this.ctx.currentTime, 0.5);
-      } else {
-        this.musicGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.4);
-      }
-    }
+    if (this.musicEnabled) this.unlockOnInteraction();
+    this._updateMusicGain(0.4);
     return this.musicEnabled;
-  }
-
-  disable() {
-    this.enabled = false;
-    this.stopJourneyIntro();
-    if (this.ctx && this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.35);
-    }
-    if (this.musicEl) {
-      this.musicEl.pause();
-    }
   }
 
   _createNoiseBuffer(seconds = 4, color = 'pink') {
@@ -183,7 +162,7 @@ export class AmbientAudio {
     this.delayNode.connect(damp);
     damp.connect(fb);
     fb.connect(this.delayNode);
-    damp.connect(this.masterGain);
+    damp.connect(this.ambientGain);
   }
 
   _startNightWindAndWaterBed() {
@@ -211,7 +190,7 @@ export class AmbientAudio {
 
     windSrc.connect(windFilter);
     windFilter.connect(windGain);
-    windGain.connect(this.masterGain);
+    windGain.connect(this.ambientGain);
     windSrc.start();
 
     // 2. Very quiet, deep still-water shoreline undertone
@@ -228,7 +207,7 @@ export class AmbientAudio {
 
     lakeSrc.connect(lakeFilter);
     lakeFilter.connect(lakeGain);
-    lakeGain.connect(this.masterGain);
+    lakeGain.connect(this.ambientGain);
     lakeSrc.start();
 
     // 3. Very subtle low water-resonance bed (kept gentle so the MP3 track's harmonics stay pure)
@@ -250,7 +229,7 @@ export class AmbientAudio {
       lfo.start();
 
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.ambientGain);
       osc.start();
     }
   }
@@ -277,7 +256,7 @@ export class AmbientAudio {
     wakeSrc.connect(shimmerFilter);
     shimmerFilter.connect(this.wakeFilter);
     this.wakeFilter.connect(this.wakeGain);
-    this.wakeGain.connect(this.masterGain);
+    this.wakeGain.connect(this.ambientGain);
     wakeSrc.start();
 
     // Continuous submerged bamboo-pole push swirl sound
@@ -295,7 +274,7 @@ export class AmbientAudio {
 
     swirlSrc.connect(this.swirlFilter);
     this.swirlFilter.connect(this.swirlGain);
-    this.swirlGain.connect(this.masterGain);
+    this.swirlGain.connect(this.ambientGain);
     swirlSrc.start();
   }
 
@@ -304,7 +283,7 @@ export class AmbientAudio {
     this.currentTurn = turnRate;
     this.polePush = polePush;
 
-    if (!this.enabled || !this.ctx || !this.wakeGain) return;
+    if (!this.ambientEnabled || !this.ctx || !this.wakeGain) return;
     const now = this.ctx.currentTime;
 
     // Combine linear glide speed and hull turning slosh
@@ -322,7 +301,7 @@ export class AmbientAudio {
   }
 
   playPoleDip(intensity = 0.85) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // Crisp, natural liquid water splash (multi-band splash spray + watery bubbles, no low thud)
@@ -336,7 +315,7 @@ export class AmbientAudio {
   }
 
   playPoleLift(intensity = 0.55) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     this._playWaterSplashNoise(now, 0.34, 1750, 0.13 * intensity);
@@ -349,7 +328,7 @@ export class AmbientAudio {
   }
 
   playFishJump(intensity = 0.65) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // Bright delicate liquid fish-leap splash + shimmering water droplets
@@ -360,7 +339,7 @@ export class AmbientAudio {
   }
 
   _playHullWaterLap(motion) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const dur = 0.22 + Math.random() * 0.24;
     const freq = 420 + motion * 520 + (Math.random() - 0.5) * 180;
@@ -397,7 +376,7 @@ export class AmbientAudio {
 
     src.connect(bp);
     bp.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.ambientGain);
     src.start(startTime);
   }
 
@@ -415,7 +394,7 @@ export class AmbientAudio {
     g.gain.exponentialRampToValueAtTime(0.0005, startTime + 0.085);
 
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.ambientGain);
     if (this.echoSend) g.connect(this.echoSend);
 
     osc.start(startTime);
@@ -423,7 +402,7 @@ export class AmbientAudio {
   }
 
   playLanternRelease() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // Soft warm flame/paper air-whoosh as the sky lantern lifts into the night breeze
@@ -441,7 +420,7 @@ export class AmbientAudio {
       g.gain.linearRampToValueAtTime(0.072, t + 0.035);
       g.gain.exponentialRampToValueAtTime(0.0006, t + 2.9);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.ambientGain);
       if (this.echoSend) g.connect(this.echoSend);
       osc.start(t);
       osc.stop(t + 3.0);
@@ -449,7 +428,7 @@ export class AmbientAudio {
   }
 
   playShrineLit() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // Resonant Vietnamese temple bell & lush ascending pentatonic harmonic swell
@@ -474,7 +453,7 @@ export class AmbientAudio {
       osc.connect(g);
       overtone.connect(og);
       og.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.ambientGain);
       if (this.echoSend) g.connect(this.echoSend);
 
       osc.start(t);
@@ -485,7 +464,7 @@ export class AmbientAudio {
   }
 
   _playSwampBullfrog() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
 
     // 1 or 2 mellow, resonant distant bullfrog croaks ("rrrum-bumm")
@@ -495,10 +474,10 @@ export class AmbientAudio {
     const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
     if (panner) {
       panner.pan.value = (Math.random() - 0.5) * 1.5;
-      panner.connect(this.masterGain);
+      panner.connect(this.ambientGain);
       if (this.echoSend) panner.connect(this.echoSend);
     }
-    const dest = panner || this.masterGain;
+    const dest = panner || this.ambientGain;
 
     for (let i = 0; i < croakCount; i++) {
       const t = now + i * (0.44 + Math.random() * 0.14);
@@ -546,7 +525,7 @@ export class AmbientAudio {
   }
 
   _playPondTreefrog() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const chirps = 2 + Math.floor(Math.random() * 2);
     const freq = 920 + Math.random() * 340;
@@ -554,9 +533,9 @@ export class AmbientAudio {
     const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
     if (panner) {
       panner.pan.value = (Math.random() - 0.5) * 1.6;
-      panner.connect(this.masterGain);
+      panner.connect(this.ambientGain);
     }
-    const dest = panner || this.masterGain;
+    const dest = panner || this.ambientGain;
 
     for (let i = 0; i < chirps; i++) {
       const t = now + i * 0.14;
@@ -578,7 +557,7 @@ export class AmbientAudio {
   }
 
   _playNightCricketChirp() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const carrierFreq = 3900 + Math.random() * 850;
     const pulses = 3 + Math.floor(Math.random() * 3);
@@ -586,9 +565,9 @@ export class AmbientAudio {
     const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
     if (panner) {
       panner.pan.value = (Math.random() - 0.5) * 1.4;
-      panner.connect(this.masterGain);
+      panner.connect(this.ambientGain);
     }
-    const dest = panner || this.masterGain;
+    const dest = panner || this.ambientGain;
 
     for (let i = 0; i < pulses; i++) {
       const t = now + i * 0.058;
@@ -642,7 +621,7 @@ export class AmbientAudio {
     osc.connect(g);
     harm.connect(hGain);
     hGain.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.ambientGain);
     if (this.echoSend) g.connect(this.echoSend);
 
     osc.start(now);
@@ -652,7 +631,7 @@ export class AmbientAudio {
   }
 
   update(dt) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.ambientEnabled || !this.ctx) return;
 
     // 1. Periodic rhythmic hull water-laps whenever the boat is moving or turning
     const motion = Math.min(1.0, this.currentSpeed / 4.2 + this.currentTurn * 0.3);
