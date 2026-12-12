@@ -5,6 +5,7 @@ export class AmbientAudio {
     this.delayNode = null;
     this.musicEl = null;
     this.musicGain = null;
+    this.journeyIntro = null;
     this.musicEnabled = true;
     this.enabled = false;
     this.userMuted = false;
@@ -89,6 +90,20 @@ export class AmbientAudio {
     this.musicEl = audioEl;
   }
 
+  playJourneyIntro() {
+    if (!this.enabled) return;
+    if (!this.journeyIntro) {
+      this.journeyIntro = new Audio('./audio/journey-intro.wav');
+      this.ctx.createMediaElementSource(this.journeyIntro).connect(this.masterGain);
+    }
+    this.journeyIntro.currentTime = 0;
+    this.journeyIntro.play().catch(() => {});
+  }
+
+  stopJourneyIntro() {
+    this.journeyIntro?.pause();
+  }
+
   setVolume(norm) {
     this.volume = Math.max(0, Math.min(1, norm)) * 0.85;
     if (this.enabled && this.ctx && this.masterGain) {
@@ -111,6 +126,7 @@ export class AmbientAudio {
 
   disable() {
     this.enabled = false;
+    this.stopJourneyIntro();
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.35);
     }

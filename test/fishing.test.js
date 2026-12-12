@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { ShrineFishing, SCHOOL_RADIUS, SCHOOL_SECONDS } from '../src/entities/ShrineFishing.js';
+import { ShrineFishing, SCHOOL_RADIUS, SCHOOL_SECONDS, pickDiveSpot } from '../src/entities/ShrineFishing.js';
+import { FISH_SPECIES, weighFish } from '../src/entities/FishSpecies.js';
+import { formatWeight, personalBests, readFishLog } from '../src/entities/FishLog.js';
 import { CANOPY_FLIGHT_HEIGHT, Cormorant } from '../src/entities/Cormorant.js';
 import { PERCH } from '../src/entities/FishingRig.js';
 import { CameraController } from '../src/scene/CameraController.js';
@@ -17,6 +19,40 @@ test('only an awakened shrine attracts fish nearby and schools disperse', () => 
   fishing.attract({ id: 'second', x: 20, z: 0 }, 70);
   assert.ok(fishing.nearby(origin, 70));
 });
+
+test('dive targets vary without landing under trees or repeating the previous spot', () => {
+  const school = { x: 0, z: 0, lastDive: { x: 10, z: 0 } };
+  const boat = { x: 0, z: 0 };
+  const trees = [{ x: -10, z: 0, radius: 1, canopyRadius: 4 }];
+  // Repeat the last spot, try a tree canopy, then pick clear water.
+  const values = [0, 0.5, 0.5, 0.5, 0.25, 0.5];
+  const spot = pickDiveSpot(school, boat, trees, () => values.shift());
+  assert.ok(Math.abs(spot.x) < 1e-8 && spot.z === 10);
+  assert.equal(pickDiveSpot(school, boat, trees, () => 0.5), null);
+});
+
+test('the fish log keeps older catches and computes independent weight records', () => {
+  const catches = readFishLog([
+    'Golden carp',
+    'Silver barb',
+    { species: 'Common carp', grams: 1600 },
+    { species: 'Common carp', grams: 1907 },
+    { species: 'Common carp', grams: 1830 },
+    { species: 'Silver barb', grams: 490 },
+    { species: 'Climbing perch', grams: -1 }
+  ]);
+  assert.deepEqual(catches[0], { species: 'Common carp', grams: null });
+  assert.equal(catches.length, 7);
+  const records = personalBests(readFishLog(JSON.parse(JSON.stringify(catches))));
+  assert.deepEqual([...records], [['Common carp', 1907], ['Silver barb', 490]]);
+  assert.equal(formatWeight(records.get('Common carp')), '1.907 kg');
+  assert.equal(formatWeight(records.get('Silver barb')), '490 g');
+  for (const fish of FISH_SPECIES) {
+    assert.equal(weighFish(fish, () => 0), fish.grams[0]);
+    assert.equal(weighFish(fish, () => 1), fish.grams[1]);
+  }
+});
+
 test('each trip circles, dives, swims back, and drops one fish before reperching', () => {
   const scene = new THREE.Scene();
   const hull = new THREE.Group();
@@ -31,18 +67,27 @@ test('each trip circles, dives, swims back, and drops one fish before reperching
     assert.equal(bird.launch(target), false);
     const stages = new Set();
     let submerged = false;
+    let driedWings = false;
     let highest = 0;
     let time = 0;
     for (let frame = 0; frame < 1400 && bird.busy; frame++) {
       time += 0.025;
       hull.position.x += 0.01;
       hull.rotation.y += 0.001;
-      bird.update(0.025, time, water, (species) => {
+      bird.update(0.025, time, water, ({ species, grams }) => {
         assert.equal(bird.phase, 'dropping');
         assert.equal(bird.catchPile.children.at(-1).userData.species, species);
+        assert.equal(bird.catchPile.children.at(-1).userData.grams, grams);
+        const { grams: [min, max] } = FISH_SPECIES.find((fish) => fish.name === species);
+        assert.ok(Number.isInteger(grams) && grams >= min && grams <= max);
         catches.push(species);
       });
       stages.add(bird.phase);
+      if (bird.phase === 'drying' && Math.abs(bird.model.wings[0].rotation.y) < 0.2) {
+        assert.equal(bird.root.parent, hull);
+        assert.deepEqual(bird.root.position, PERCH);
+        driedWings = true;
+      }
       highest = Math.max(highest, bird.root.position.y);
       if (bird.phase === 'swimming' && bird.root.visible) {
         assert.ok(bird.root.position.y <= 0);
@@ -52,6 +97,7 @@ test('each trip circles, dives, swims back, and drops one fish before reperching
     }
     assert.ok(stages.has('diving') && stages.has('surfacing') && stages.has('swimming') && stages.has('circling') && stages.has('dropping') && stages.has('reperching'));
     assert.ok(submerged);
+    assert.ok(driedWings, 'bird spreads its wings on the perch after the dive');
     assert.ok(highest >= CANOPY_FLIGHT_HEIGHT);
     assert.equal(bird.root.parent, hull);
     assert.deepEqual(bird.root.position, PERCH);
@@ -64,6 +110,22 @@ test('each trip circles, dives, swims back, and drops one fish before reperching
   assert.equal(bird.busy, false);
   assert.equal(bird.root.parent, hull);
   assert.equal(bird.catchPile.children.length, 0);
+});
+
+test('the resting cormorant stretches and flaps without leaving its perch', () => {
+  const scene = new THREE.Scene();
+  const hull = new THREE.Group();
+  scene.add(hull);
+  const bird = new Cormorant(scene, hull);
+  const [wing] = bird.model.wings;
+  const angles = [];
+  for (let frame = 1; frame <= 600; frame++) {
+    bird.update(1 / 60, frame / 60, { addRipple() {} }, () => {});
+    if (Math.abs(wing.rotation.y) < 0.45) angles.push(wing.rotation.z);
+  }
+  assert.ok(angles.length > 0 && Math.max(...angles) - Math.min(...angles) > 0.2);
+  assert.equal(bird.busy, false);
+  assert.deepEqual(bird.root.position, PERCH);
 });
 
 test('portrait fishing camera keeps the bird in view as the boat turns away', (t) => {

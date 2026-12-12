@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FISH_SPECIES } from './FishSpecies.js';
 
 const sphere = new THREE.SphereGeometry(1, 14, 10);
 
@@ -28,13 +29,6 @@ function taperedCurve(parent, material, coordinates, radius, taper) {
   parent.add(new THREE.Mesh(geometry, material));
 }
 
-const species = [
-  { name: 'Silver barb', color: 0xc1d8db, fin: 0x7d9ca9, length: 0.36, depth: 0.095, fork: 0.055 },
-  { name: 'Golden carp', color: 0xe7a74c, fin: 0xc15f38, length: 0.43, depth: 0.125, fork: 0.04 },
-  { name: 'Striped snakehead', color: 0x99a77b, fin: 0x515e42, length: 0.54, depth: 0.065, fork: 0.013 },
-  { name: 'Climbing perch', color: 0x96b19e, fin: 0x647e64, length: 0.32, depth: 0.11, fork: 0.02 }
-];
-
 function createFish(type) {
   const fish = new THREE.Group();
   const body = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.38, emissive: type.color, emissiveIntensity: 0.15 });
@@ -53,11 +47,21 @@ function createFish(type) {
   dorsal.lineTo(-length * 0.08, depth * 1.4);
   dorsal.lineTo(length * 0.35, depth * 0.44);
   fish.add(new THREE.Mesh(new THREE.ShapeGeometry(dorsal), fins));
+  if (type.longAnalFin) {
+    const analFin = new THREE.Shape();
+    analFin.moveTo(-length * 0.13, -depth * 0.74);
+    analFin.quadraticCurveTo(length * 0.02, -depth * 1.7, length * 0.48, -depth * 0.32);
+    analFin.lineTo(length * 0.16, -depth * 0.62);
+    fish.add(new THREE.Mesh(new THREE.ShapeGeometry(analFin), fins));
+  }
   for (const side of [-1, 1]) {
     oval(fish, eye, -length * 0.31, depth * 0.18, side * depth * 0.34, 0.012, 0.012, 0.006);
-    if (type.name === 'Striped snakehead') {
+    if (type.barbels) {
+      taperedCurve(fish, fins, [[-length * 0.38, 0, side * depth * 0.25], [-length * 0.51, -0.012, side * depth * 0.53], [-length * 0.57, -0.036, side * depth * 0.73]], 0.004, 0.28);
+    }
+    if (type.banded) {
       for (let i = -1; i <= 2; i++) {
-        const stripe = oval(fish, fins, i * 0.067, 0, side * depth * (0.45 - Math.abs(i) * 0.035), 0.012, depth * 0.67, 0.006);
+        const stripe = oval(fish, fins, i * length * 0.12, 0, side * depth * (0.45 - Math.abs(i) * 0.035), 0.012, depth * 0.67, 0.006);
         stripe.rotation.z = -0.48;
       }
     }
@@ -112,7 +116,7 @@ export function createCormorantModel() {
     return wing;
   });
 
-  const fish = species.map(createFish);
+  const fish = FISH_SPECIES.map(createFish);
   for (const catchModel of fish) {
     catchModel.position.set(0, -0.09, -0.21);
     catchModel.rotation.z = -0.34;

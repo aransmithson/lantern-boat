@@ -5,7 +5,9 @@ import { ProceduralWorld } from './world/ProceduralWorld.js';
 import { SubmergedShrineSystem } from './world/SubmergedShrines.js';
 import { BoatAndBoatman } from './entities/BoatAndBoatman.js';
 import { Cormorant } from './entities/Cormorant.js';
-import { ShrineFishing } from './entities/ShrineFishing.js';
+import { ShrineFishing, pickDiveSpot } from './entities/ShrineFishing.js';
+import { FISH_SPECIES } from './entities/FishSpecies.js';
+import { formatWeight, personalBests, readFishLog } from './entities/FishLog.js';
 import { FloatingLanternSystem } from './entities/FloatingLanterns.js';
 import { CameraController } from './scene/CameraController.js';
 import { AmbientAudio } from './audio/AmbientAudio.js';
@@ -58,6 +60,7 @@ let cormorant;
 const shrineFishing = new ShrineFishing();
 const CATCH_BOOK_KEY = 'song-hoa-catches';
 const catches = loadCatches();
+const bestWeights = personalBests(catches);
 const birdWorld = new THREE.Vector3();
 let cameraController;
 const audio = new AmbientAudio();
@@ -107,7 +110,6 @@ const optMusicToggle = document.getElementById('opt-music-toggle');
 const optVolume = document.getElementById('opt-volume');
 const optVolumeVal = document.getElementById('opt-volume-val');
 const optCamera = document.getElementById('opt-camera');
-const optLantern = document.getElementById('opt-lantern');
 const optQuality = document.getElementById('opt-quality');
 
 // In-Game HUD references
@@ -118,17 +120,15 @@ const shrinesLabel = document.getElementById('shrines-label');
 const strokeStateLabel = document.getElementById('stroke-state');
 const shrineToast = document.getElementById('shrine-toast');
 
-const btnCamera = document.getElementById('btn-camera');
-const btnLantern = document.getElementById('btn-lantern');
 const btnFish = document.getElementById('btn-fish');
+const fishingControls = document.getElementById('fishing-controls');
 const fishingStatus = document.getElementById('fishing-status');
-const catchReadout = document.getElementById('catch-readout');
 const catchBook = document.getElementById('catch-book');
 const catchList = document.getElementById('catch-list');
 const emptyCatchBook = document.getElementById('empty-catch-book');
 const btnCatchBook = document.getElementById('btn-catch-book');
-const btnSound = document.getElementById('btn-sound');
-const btnReseed = document.getElementById('btn-reseed');
+const personalBestsPanel = document.getElementById('fish-bests');
+const personalBestsList = document.getElementById('fish-best-list');
 const btnHudSettings = document.getElementById('btn-hud-settings');
 
 const joystickRing = document.getElementById('joystick-ring');
@@ -147,8 +147,6 @@ function showToast(text) {
 function syncSettingsUI() {
   if (!cameraController || !boat) return;
   const soundOn = audio.enabled || !audio.userMuted;
-  btnSound.textContent = `Sound: ${audio.enabled ? 'On' : 'Off'}`;
-  btnSound.classList.toggle('active', audio.enabled);
   optSoundToggle.textContent = soundOn ? 'On' : 'Off';
   optSoundToggle.classList.toggle('active', soundOn);
   if (optMusicToggle) {
@@ -156,14 +154,7 @@ function syncSettingsUI() {
     optMusicToggle.classList.toggle('active', audio.musicEnabled);
   }
 
-  const camName = cameraController.getPresetName();
-  btnCamera.textContent = `View: ${camName}`;
-  optCamera.textContent = camName;
-
-  btnLantern.textContent = `Lantern: ${boat.lanternOn ? 'On' : 'Off'}`;
-  btnLantern.classList.toggle('active', boat.lanternOn);
-  optLantern.textContent = boat.lanternOn ? 'On' : 'Off';
-  optLantern.classList.toggle('active', boat.lanternOn);
+  optCamera.textContent = cameraController.getPresetName();
   updateFishingHUD();
 
   optQuality.textContent = highQuality ? 'High' : 'Balanced';
@@ -181,7 +172,6 @@ function toggleCamera() {
 function toggleLantern() {
   if (!boat) return;
   boat.setLanternOn(!boat.lanternOn);
-  syncSettingsUI();
 }
 
 const huntLabels = {
@@ -193,15 +183,17 @@ const huntLabels = {
   swimming: 'Swimming back with a fish',
   hopping: 'Hopping aboard',
   dropping: 'Dropping the fish into the basket',
-  reperching: 'Returning to the perch'
+  reperching: 'Returning to the perch',
+  drying: 'Drying wings'
 };
 
 function updateFishingHUD() {
   const school = shrineFishing.nearby(boat.position, elapsed);
-  btnFish.disabled = gameState !== 'playing' || settingsOpen || catchBook.open || !school || cormorant.busy;
+  fishingControls.hidden = !school && !cormorant.busy;
+  btnFish.hidden = !school || cormorant.busy;
+  btnFish.disabled = gameState !== 'playing' || settingsOpen || catchBook.open || btnFish.hidden;
   const status = cormorant.busy ? huntLabels[cormorant.phase]
-    : school ? `Fish nearby · ${Math.ceil(school.until - elapsed)}s`
-      : 'Glide close to an unlit shrine to attract fish';
+    : school ? `Fish nearby · ${Math.ceil(school.until - elapsed)}s` : '';
   if (fishingStatus.textContent !== status) fishingStatus.textContent = status;
 }
 
@@ -209,53 +201,65 @@ function sendCormorant() {
   if (gameState !== 'playing' || settingsOpen || catchBook.open || cormorant.busy) return;
   const school = shrineFishing.nearby(boat.position, elapsed);
   if (!school) return;
-  const obstacles = [...world.colliders, ...shrines.colliders];
-  const heading = Math.atan2(boat.position.z - school.z, boat.position.x - school.x);
-  for (const distance of [7, 11, 15]) {
-    for (const offset of [0, 0.65, -0.65, 1.3, -1.3, 2, -2, Math.PI]) {
-      const angle = heading + offset;
-      const x = school.x + Math.cos(angle) * distance;
-      const z = school.z + Math.sin(angle) * distance;
-      if (Math.hypot(x - boat.position.x, z - boat.position.z) < 4.5) continue;
-      if (obstacles.some((obstacle) => Math.hypot(obstacle.x - x, obstacle.z - z) < (obstacle.canopyRadius ?? obstacle.radius) + 0.75)) continue;
-      cormorant.launch(new THREE.Vector3(x, 0, z));
-      updateFishingHUD();
-      return;
-    }
+  const spot = pickDiveSpot(school, boat.position, [...world.colliders, ...shrines.colliders]);
+  if (!spot) {
+    showToast('No clear water to dive into near this shrine');
+    return;
   }
-  showToast('No clear water to dive into near this shrine');
+  if (cormorant.launch(new THREE.Vector3(spot.x, 0, spot.z))) school.lastDive = spot;
+  updateFishingHUD();
 }
 
 function loadCatches() {
   try {
-    const saved = JSON.parse(localStorage.getItem(CATCH_BOOK_KEY));
-    return Array.isArray(saved) ? saved.filter((name) => typeof name === 'string') : [];
+    return readFishLog(JSON.parse(localStorage.getItem(CATCH_BOOK_KEY)));
   } catch {
     return [];
   }
 }
 
 function syncCatchBook() {
-  const last = catches.at(-1);
-  catchReadout.textContent = last ? `${catches.length} caught · ${last}` : '0 caught';
   emptyCatchBook.hidden = catches.length > 0;
-  catchList.replaceChildren(...catches.map((name) => {
-    const entry = document.createElement('li');
-    entry.textContent = name;
-    return entry;
-  }).reverse());
+  personalBestsPanel.hidden = bestWeights.size === 0;
+  const records = document.createDocumentFragment();
+  for (const { name, localName } of FISH_SPECIES) {
+    if (!bestWeights.has(name)) continue;
+    const row = document.createElement('div');
+    const label = document.createElement('dt');
+    const weight = document.createElement('dd');
+    label.textContent = `${localName} · ${name}`;
+    weight.textContent = formatWeight(bestWeights.get(name));
+    row.append(label, weight);
+    records.append(row);
+  }
+  personalBestsList.replaceChildren(records);
+  const history = document.createDocumentFragment();
+  for (let i = catches.length - 1; i >= 0; i--) {
+    const { species, grams } = catches[i];
+    const row = document.createElement('li');
+    const label = document.createElement('span');
+    const weight = document.createElement('span');
+    label.textContent = species;
+    weight.textContent = formatWeight(grams);
+    row.append(label, weight);
+    history.append(row);
+  }
+  catchList.replaceChildren(history);
   catchList.start = catches.length;
 }
 
-function recordCatch(species) {
-  catches.push(species);
+function recordCatch(catchEntry) {
+  const { species, grams } = catchEntry;
+  const record = grams > (bestWeights.get(species) ?? 0);
+  if (record) bestWeights.set(species, grams);
+  catches.push(catchEntry);
   try {
     localStorage.setItem(CATCH_BOOK_KEY, JSON.stringify(catches));
   } catch {
     // The current journey still keeps its catch book when storage is unavailable.
   }
-  syncCatchBook();
-  if (gameState === 'playing') showToast(`Cormorant caught a ${species.toLowerCase()}`);
+  if (catchBook.open) syncCatchBook();
+  if (gameState === 'playing') showToast(`${species} · ${formatWeight(grams)}${record ? ' · New personal best' : ''}`);
 }
 
 function toggleSound() {
@@ -300,8 +304,9 @@ function closeSettings() {
 }
 
 function startJourney() {
-  if (!cormorant) return;
+  if (!cormorant || gameState !== 'title') return;
   autoUnlockAudio();
+  audio.playJourneyIntro();
   closeSettings();
   gameState = 'playing';
   boat.distanceDrifted = 0;
@@ -314,6 +319,7 @@ function startJourney() {
 
 function returnToTitle() {
   closeSettings();
+  audio.stopJourneyIntro();
   gameState = 'title';
   boat.setLanternOn(true);
   keyInput.forward = false;
@@ -363,7 +369,6 @@ settingsModal.addEventListener('click', (e) => {
 optSoundToggle.addEventListener('click', toggleSound);
 if (optMusicToggle) optMusicToggle.addEventListener('click', toggleMusic);
 optCamera.addEventListener('click', toggleCamera);
-optLantern.addEventListener('click', toggleLantern);
 optQuality.addEventListener('click', toggleQuality);
 optVolume.addEventListener('input', (e) => {
   const pct = Number(e.target.value);
@@ -374,14 +379,13 @@ optVolume.addEventListener('input', (e) => {
   }
 });
 
-btnCamera.addEventListener('click', toggleCamera);
-btnLantern.addEventListener('click', toggleLantern);
 btnFish.addEventListener('click', sendCormorant);
 btnCatchBook.addEventListener('click', () => {
-  if (gameState === 'playing' && !settingsOpen) catchBook.showModal();
+  if (gameState !== 'playing' || settingsOpen) return;
+  resetJoystick();
+  syncCatchBook();
+  catchBook.showModal();
 });
-btnSound.addEventListener('click', toggleSound);
-btnReseed.addEventListener('click', reseedWorld);
 btnSettingsReseed.addEventListener('click', () => {
   closeSettings();
   reseedWorld();
@@ -457,7 +461,7 @@ window.addEventListener('blur', resetJoystick);
 
 // Smoothly start the nighttime ambient soundscape on first user interaction
 window.addEventListener('pointerdown', (e) => {
-  if (e.target === btnSound || e.target === optSoundToggle) return;
+  if (e.target === optSoundToggle) return;
   autoUnlockAudio();
 });
 
@@ -710,7 +714,6 @@ async function boot() {
   setLoadingProgress(94, 'Warming the night reflections…');
   await nextFrame();
   audio.setVolume(0.7);
-  syncCatchBook();
   syncSettingsUI();
   water.addRipple(-0.8, 1.5, 0.0, 0.35);
 

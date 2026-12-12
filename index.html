@@ -38,9 +38,8 @@
       <div class="title-vignette"></div>
       <div class="title-content">
         <div class="title-hero">
-          <div class="hero-sub">RIVER OF BLOSSOMS</div>
           <h1 class="hero-title">Sông Hoa</h1>
-          <p class="hero-tagline">Drift through moonlit blossom waters · Awaken the river shrines</p>
+          <p class="hero-sub">River of Blossoms</p>
         </div>
 
         <nav class="title-actions" aria-label="Main Menu">
@@ -54,10 +53,7 @@
     <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-heading" inert>
       <div class="modal-card">
         <div class="modal-header">
-          <div>
-            <div class="modal-kicker">SÔNG HOA</div>
-            <h2 id="settings-heading">Settings &amp; Controls</h2>
-          </div>
+          <h2 id="settings-heading">Settings &amp; Controls</h2>
           <button id="btn-close-settings-x" class="icon-close-btn" aria-label="Close settings">✕</button>
         </div>
 
@@ -86,11 +82,6 @@
             </div>
 
             <div class="setting-row">
-              <label for="opt-lantern">Bow Silk Lantern</label>
-              <button id="opt-lantern" class="pill-btn active">On</button>
-            </div>
-
-            <div class="setting-row">
               <label for="opt-quality">Graphics Quality</label>
               <button id="opt-quality" class="pill-btn active">High</button>
             </div>
@@ -99,7 +90,7 @@
           <section class="settings-section">
             <h3>Controls</h3>
 
-            <div class="controls-grid">
+            <div class="controls-grid desktop-only">
               <div class="control-item">
                 <span class="control-keys"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd></span>
                 <span class="control-desc">Punt forward &amp; back</span>
@@ -128,15 +119,23 @@
                 <span class="control-keys"><kbd>F</kbd></span>
                 <span class="control-desc">Send the cormorant fishing</span>
               </div>
-              <div class="control-item">
-                <span class="control-keys">Mobile Touch</span>
-                <span class="control-desc">Left thumbstick to punt · Drag to orbit · Pinch to zoom</span>
-              </div>
             </div>
-
+            <dl class="controls-grid touch-only">
+              <div class="control-item">
+                <dt class="control-keys">Thumbstick</dt>
+                <dd class="control-desc">Move and steer the boat</dd>
+              </div>
+              <div class="control-item">
+                <dt class="control-keys">Drag or pinch the water</dt>
+                <dd class="control-desc">Orbit or zoom the camera</dd>
+              </div>
+              <div class="control-item">
+                <dt class="control-keys">Send cormorant</dt>
+                <dd class="control-desc">Tap when fish are nearby</dd>
+              </div>
+            </dl>
             <p class="journey-note">
-              Glide close to unlit <strong>Submerged River Shrines</strong> glowing softly in the mist to
-              awaken them and release a rising sky lantern into the stars.
+              Approach an unlit shrine to awaken it and draw fish for a short while.
             </p>
           </section>
         </div>
@@ -152,36 +151,34 @@
     <!-- In-Game Minimal HUD Overlay (hidden on Title Screen) -->
     <div id="ui-overlay" class="title-hidden" inert>
       <header id="title-banner">
-        <div class="title-sub">RIVER OF BLOSSOMS</div>
         <h1>Sông Hoa</h1>
       </header>
 
       <div id="top-right-controls">
-        <button id="btn-camera" class="pill-btn" title="Cycle Camera View (C)">View: Painterly</button>
-        <button id="btn-lantern" class="pill-btn active" title="Toggle Bow Lantern (L)">Lantern: On</button>
-        <button id="btn-sound" class="pill-btn active" title="Toggle Ambient Soundscape (M)">Sound: On</button>
-        <button id="btn-reseed" class="pill-btn" title="Generate New Flooded Forest">New Waters</button>
-        <button id="btn-hud-settings" class="pill-btn" title="Settings & Controls (Esc)">Settings</button>
+        <button id="btn-hud-settings" class="pill-btn">Settings</button>
       </div>
 
       <div id="shrine-toast" aria-live="polite"></div>
 
-      <section id="fishing-controls" aria-label="Cormorant fishing">
-        <p id="fishing-status">Glide close to an unlit shrine to attract fish</p>
-        <p id="catch-readout" aria-live="polite">0 caught</p>
-        <div class="fishing-actions">
-          <button id="btn-catch-book" class="pill-btn">Catch book</button>
-          <button id="btn-fish" class="pill-btn" title="Send cormorant (F)" disabled>Send cormorant <kbd class="desktop-only">F</kbd></button>
-        </div>
-      </section>
+      <div id="fishing-hud">
+        <section id="fishing-controls" aria-label="Cormorant fishing" hidden>
+          <p id="fishing-status"></p>
+          <button id="btn-fish" class="pill-btn" disabled hidden>Send cormorant <kbd class="desktop-only">F</kbd></button>
+        </section>
+        <button id="btn-catch-book" class="pill-btn" aria-haspopup="dialog">Fish log</button>
+      </div>
 
       <dialog id="catch-book" aria-labelledby="catch-book-title">
         <header>
-          <h2 id="catch-book-title">Catch book</h2>
+          <h2 id="catch-book-title">Fish log</h2>
           <form method="dialog"><button class="pill-btn" autofocus>Close</button></form>
         </header>
-        <p id="empty-catch-book">The basket is empty. Bring back a fish to start your catch book.</p>
-        <ol id="catch-list" reversed></ol>
+        <p id="empty-catch-book">Awaken an unlit shrine and send the cormorant to log your first catch.</p>
+        <details id="fish-bests" hidden>
+          <summary>Personal bests by species</summary>
+          <dl id="fish-best-list"></dl>
+        </details>
+        <ol id="catch-list" aria-label="Catch history, newest first" reversed></ol>
       </dialog>
 
       <!-- Touch controls for either orientation -->

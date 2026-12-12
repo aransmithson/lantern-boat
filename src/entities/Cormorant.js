@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { createCormorantModel } from './CormorantModel.js';
 import { HOP_LANDING, PERCH, SWIM_DOCK, buildFishingRig } from './FishingRig.js';
+import { FISH_SPECIES, weighFish } from './FishSpecies.js';
 
 export const CANOPY_FLIGHT_HEIGHT = 34;
 const ORBIT_RADIUS = 5;
 const WATERLINE = -0.19;
+const STRETCH_SECONDS = 1.65;
 const TRIP = [
   { phase: 'outbound', duration: 3.8 },
   { phase: 'circling', duration: 4.2 },
@@ -14,7 +16,8 @@ const TRIP = [
   { phase: 'swimming' },
   { phase: 'hopping', duration: 0.58 },
   { phase: 'dropping', duration: 0.85 },
-  { phase: 'reperching', duration: 0.72 }
+  { phase: 'reperching', duration: 0.72 },
+  { phase: 'drying', duration: 4.4 }
 ];
 const { lerp, smoothstep } = THREE.MathUtils;
 
@@ -62,6 +65,8 @@ export class Cormorant {
   reset() {
     this.stage = -1;
     this.stageTime = 0;
+    this.perchTime = 0;
+    this.nextStretch = 6 + Math.random() * 1.5;
     this.droplets.visible = false;
     this.catchIndex = -1;
     this.catchDeck = [];
@@ -92,7 +97,14 @@ export class Cormorant {
       if (this.catchDeck.at(-1) === this.catchIndex) this.catchDeck.reverse();
     }
     this.catchIndex = this.catchDeck.pop();
+    const type = FISH_SPECIES[this.catchIndex];
+    const grams = weighFish(type);
+    const [min, max] = type.grams;
+    const model = this.model.fish[this.catchIndex];
+    model.userData.grams = grams;
+    model.scale.setScalar(lerp(0.8, 1.09, (grams - min) / (max - min)));
     this.target.copy(target);
+    this.takeoffSpread = this.wingSpread;
     this.scene.attach(this.root);
     this.start.copy(this.root.position);
     this.direction.subVectors(target, this.start).setY(0).normalize();
@@ -108,7 +120,7 @@ export class Cormorant {
   update(dt, time, water, onCatch, onSplash, obstacles = []) {
     this.updateSpray(time);
     if (!this.busy) {
-      this.pose(time, 0, 0);
+      this.updatePerch(dt, time);
       return;
     }
 
@@ -125,7 +137,7 @@ export class Cormorant {
       case 'outbound':
         position.copy(this.start).lerp(this.orbitStart, smoothstep(t, 0, 1));
         position.addScaledVector(this.direction, -ORBIT_RADIUS * Math.sin(Math.PI * t));
-        spread = smoothstep(t, 0, 0.23);
+        spread = lerp(this.takeoffSpread, 1, smoothstep(t, 0, 0.23));
         break;
       case 'circling': {
         const angle = t * Math.PI * 2;
@@ -196,6 +208,11 @@ export class Cormorant {
         spread = 0.62 * Math.sin(Math.PI * t);
         stretch = 0;
         break;
+      case 'drying':
+        spread = smoothstep(t, 0, 0.16) * (1 - smoothstep(t, 0.76, 1));
+        stretch = 0;
+        glide = 1;
+        break;
     }
 
     this.root.visible = position.y > -0.33;
@@ -211,6 +228,11 @@ export class Cormorant {
       this.root.quaternion.copy(this.hopRotation).slerp(this.flightRotation.identity(), smoothstep(t, 0, 0.85));
     }
     this.pose(time, spread, stretch, glide);
+    if (phase === 'drying') {
+      const shake = Math.sin(t * 105) * 0.12 * (1 - smoothstep(t, 0.12, 0.28));
+      const sway = Math.sin(time * 2) * 0.035;
+      this.tiltPerchedWings(spread, -0.18 + shake + sway);
+    }
     if (phase === 'swimming') {
       for (const [index, leg] of this.model.legs.entries()) {
         leg.rotation.x = 0.48 + Math.sin(time * 16 + index * Math.PI) * 0.57;
@@ -228,8 +250,28 @@ export class Cormorant {
     this.stage++;
     if (this.stage === TRIP.length) {
       this.stage = -1;
+      this.perchTime = 0;
+      this.nextStretch = 6 + Math.random() * 1.5;
       this.land();
     }
+  }
+
+  updatePerch(dt, time) {
+    this.perchTime += dt;
+    const stretchTime = this.perchTime - this.nextStretch;
+    const spread = smoothstep(stretchTime, 0, 0.42) * (1 - smoothstep(stretchTime, 1.18, STRETCH_SECONDS));
+    const flap = Math.sin((stretchTime - 0.45) * Math.PI * 5) * smoothstep(stretchTime, 0.36, 0.55);
+    this.pose(time, spread, 0, 1);
+    this.tiltPerchedWings(spread, 0.09 + flap * 0.25);
+    if (stretchTime >= STRETCH_SECONDS) {
+      this.nextStretch += STRETCH_SECONDS + 12 + Math.random() * 8;
+    }
+  }
+
+  tiltPerchedWings(spread, tilt) {
+    const [left, right] = this.model.wings;
+    left.rotation.z -= spread * tilt;
+    right.rotation.z += spread * tilt;
   }
 
   swimDestination(position, distance, obstacles) {
@@ -275,11 +317,12 @@ export class Cormorant {
       if (this.catchPile.children.length > 4) this.catchPile.children[0].removeFromParent();
       this.basketSlot = (slot + 1) % 4;
       this.droppedFish = null;
-      onCatch(fish.userData.species);
+      onCatch({ species: fish.userData.species, grams: fish.userData.grams });
     }
   }
 
   pose(time, spread, stretch, glide = 0) {
+    this.wingSpread = spread;
     const { body, neck, head, wings, legs, fish } = this.model;
     body.position.y = (1 - stretch) * Math.sin(time * 3.1) * 0.014 - stretch * 0.18;
     neck.rotation.x = lerp(Math.sin(time * 2.3) * 0.06, -0.94, stretch);
