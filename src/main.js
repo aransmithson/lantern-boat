@@ -2,15 +2,17 @@ import * as THREE from 'three';
 import { Atmosphere } from './scene/Atmosphere.js';
 import { WaterSystem } from './scene/WaterSystem.js';
 import { ProceduralWorld } from './world/ProceduralWorld.js';
+import { RiverRuins, RUIN_VISIT_RADIUS } from './world/RiverRuins.js';
 import { SubmergedShrineSystem } from './world/SubmergedShrines.js';
 import { BoatAndBoatman } from './entities/BoatAndBoatman.js';
 import { Cormorant } from './entities/Cormorant.js';
 import { ShrineFishing, pickDiveSpot } from './entities/ShrineFishing.js';
-import { FISH_SPECIES } from './entities/FishSpecies.js';
-import { formatWeight, personalBests, readFishLog } from './entities/FishLog.js';
 import { FloatingLanternSystem } from './entities/FloatingLanterns.js';
 import { CameraController } from './scene/CameraController.js';
+import { CollectiblePreview } from './scene/CollectiblePreview.js';
 import { AmbientAudio } from './audio/AmbientAudio.js';
+import { CollectionJournal } from './ui/CollectionJournal.js';
+import { captureJourney, readJourneySave, restoreFishingSchools, writeJourneySave } from './entities/JourneySave.js';
 
 const canvas = document.getElementById('game-canvas');
 const loadingScreen = document.getElementById('loading-screen');
@@ -51,20 +53,19 @@ const camera = new THREE.PerspectiveCamera(
 // Core subsystems (initialized asynchronously in stages so the loading screen animates smoothly)
 let atmosphere;
 let water;
-let worldSeed = 2026;
+let savedJourney = readJourneySave();
+let worldSeed = savedJourney?.seed ?? 2026;
 let world;
 let shrines;
+let ruins;
 let floatingLanterns;
 let boat;
 let cormorant;
 const shrineFishing = new ShrineFishing();
-const CATCH_BOOK_KEY = 'song-hoa-catches';
-const catches = loadCatches();
-const bestWeights = personalBests(catches);
-const discoveredSpecies = new Set(catches.map(({ species }) => species));
+const audio = new AmbientAudio();
+const journal = new CollectionJournal((path) => audio.playNarration(path));
 const birdWorld = new THREE.Vector3();
 let cameraController;
-const audio = new AmbientAudio();
 
 // Game mode: 'title' (boatman rows smoothly on autopilot) or 'playing'
 let gameState = 'title';
@@ -99,6 +100,46 @@ const input = {
 const titleScreen = document.getElementById('title-screen');
 const btnStartJourney = document.getElementById('btn-start-journey');
 const btnOpenSettings = document.getElementById('btn-open-settings');
+const titleMenu = titleScreen.querySelector('.title-actions');
+const titleOptions = [...titleMenu.querySelectorAll('.menu-btn')];
+const titleLantern = titleMenu.querySelector('.title-lantern-model');
+let hoveredTitleOption = null;
+
+function highlightTitleOption(option = titleOptions[0]) {
+  titleOptions.forEach((button) => button.toggleAttribute('data-highlighted', button === option));
+  titleMenu.style.setProperty('--active-row', titleOptions.indexOf(option));
+}
+
+titleMenu.addEventListener('pointerover', (event) => {
+  if (event.pointerType === 'touch') return;
+  const option = event.target.closest('.menu-btn');
+  if (option) {
+    hoveredTitleOption = option;
+    highlightTitleOption(option);
+  }
+});
+titleMenu.addEventListener('pointerleave', () => {
+  hoveredTitleOption = null;
+  highlightTitleOption(titleOptions.find((button) => button.matches(':focus-visible')));
+});
+titleMenu.addEventListener('focusin', (event) => highlightTitleOption(event.target));
+titleMenu.addEventListener('focusout', (event) => {
+  if (!titleMenu.contains(event.relatedTarget)) highlightTitleOption(hoveredTitleOption ?? undefined);
+});
+
+function buildTitleLantern(pivot) {
+  const model = new THREE.Group();
+  for (const child of pivot.children) {
+    if (child.isLight || child.isSprite) continue;
+    const copy = child.clone();
+    if (copy.material?.emissiveMap) {
+      copy.material = copy.material.clone();
+      copy.material.emissiveIntensity = 2.35;
+    }
+    model.add(copy);
+  }
+  new CollectiblePreview().show(titleLantern, model);
+}
 
 const settingsModal = document.getElementById('settings-modal');
 const btnCloseSettings = document.getElementById('btn-close-settings');
@@ -119,12 +160,8 @@ const titleBanner = document.getElementById('title-banner');
 const shrineToast = document.getElementById('shrine-toast');
 
 const btnFish = document.getElementById('btn-fish');
-const catchBook = document.getElementById('catch-book');
-const catchList = document.getElementById('catch-list');
-const emptyCatchBook = document.getElementById('empty-catch-book');
 const btnCatchBook = document.getElementById('btn-catch-book');
-const collectionList = document.getElementById('fish-collection');
-const collectionProgress = document.getElementById('fish-progress');
+const btnTreasureBook = document.getElementById('btn-treasure-book');
 const btnHudSettings = document.getElementById('btn-hud-settings');
 
 const joystickRing = document.getElementById('joystick-ring');
@@ -173,91 +210,25 @@ function toggleLantern() {
 function updateFishingHUD() {
   const school = shrineFishing.nearby(boat.position, elapsed);
   btnFish.hidden = !school || cormorant.busy;
-  btnFish.disabled = gameState !== 'playing' || settingsOpen || catchBook.open || btnFish.hidden;
+  btnFish.disabled = gameState !== 'playing' || settingsOpen || journal.open || btnFish.hidden;
 }
 
 function sendCormorant() {
-  if (gameState !== 'playing' || settingsOpen || catchBook.open || cormorant.busy) return;
+  if (gameState !== 'playing' || settingsOpen || journal.open || cormorant.busy) return;
   const school = shrineFishing.nearby(boat.position, elapsed);
   if (!school) return;
-  const spot = pickDiveSpot(school, boat.position, [...world.colliders, ...shrines.colliders]);
+  const spot = pickDiveSpot(school, boat.position, [...world.colliders, ...shrines.colliders, ...ruins.colliders]);
   if (!spot) {
-    showToast('No clear water to dive into near this shrine');
+    showToast('No clear water to dive into here');
     return;
   }
-  if (cormorant.launch(new THREE.Vector3(spot.x, 0, spot.z))) school.lastDive = spot;
+  if (cormorant.launch(new THREE.Vector3(spot.x, 0, spot.z), journal.rollTreasure(school.source))) school.lastDive = spot;
   updateFishingHUD();
 }
 
-function loadCatches() {
-  try {
-    return readFishLog(JSON.parse(localStorage.getItem(CATCH_BOOK_KEY)));
-  } catch {
-    return [];
-  }
-}
-
-function syncCatchBook() {
-  emptyCatchBook.hidden = catches.length > 0;
-  const records = document.createDocumentFragment();
-  let discovered = 0;
-  for (const { name, localName } of FISH_SPECIES) {
-    const known = discoveredSpecies.has(name);
-    if (known) discovered++;
-    const row = document.createElement('li');
-    row.classList.toggle('unseen-species', !known);
-    const label = document.createElement('div');
-    const title = document.createElement('strong');
-    const subtitle = document.createElement('small');
-    const weight = document.createElement('span');
-    title.textContent = localName;
-    subtitle.textContent = name;
-    label.append(title, subtitle);
-    weight.textContent = known ? formatWeight(bestWeights.get(name) ?? null) : 'Not caught';
-    row.append(label, weight);
-    records.append(row);
-  }
-  collectionProgress.textContent = `${discovered} of ${FISH_SPECIES.length} species found`;
-  collectionList.replaceChildren(records);
-  const history = document.createDocumentFragment();
-  for (let i = catches.length - 1; i >= 0; i--) {
-    const { species, grams, released } = catches[i];
-    const row = document.createElement('li');
-    const label = document.createElement('div');
-    const title = document.createElement('strong');
-    const weight = document.createElement('span');
-    title.textContent = species;
-    label.append(title);
-    if (typeof released === 'boolean') {
-      const disposition = document.createElement('small');
-      disposition.textContent = released ? 'Released' : 'Kept';
-      label.append(disposition);
-    }
-    weight.textContent = formatWeight(grams);
-    row.append(label, weight);
-    history.append(row);
-  }
-  catchList.replaceChildren(history);
-  catchList.parentElement.hidden = catches.length === 0;
-}
-
 function recordCatch(catchEntry, fish) {
-  const { species, grams } = catchEntry;
-  const released = discoveredSpecies.has(species);
-  discoveredSpecies.add(species);
+  const released = journal.record(catchEntry);
   if (released) boat.fishRelease.begin(fish, boat.hullTiltGroup, elapsed);
-  const record = grams > (bestWeights.get(species) ?? 0);
-  if (record) bestWeights.set(species, grams);
-  catches.push({ ...catchEntry, released });
-  try {
-    localStorage.setItem(CATCH_BOOK_KEY, JSON.stringify(catches));
-  } catch {
-    // The current journey still keeps its catch book when storage is unavailable.
-  }
-  if (catchBook.open) syncCatchBook();
-  if (gameState === 'playing') {
-    showToast(`${species} · ${formatWeight(grams)} · ${released ? 'Released' : 'Kept'}${record ? ' · New personal best' : ''}`);
-  }
   return !released;
 }
 
@@ -304,6 +275,11 @@ function closeSettings() {
 
 function startJourney() {
   if (!cormorant || gameState !== 'title') return;
+  if (savedJourney) {
+    restoreBoat(savedJourney.boat);
+    restoreFishingSchools(shrineFishing, savedJourney, elapsed);
+    cameraController.initialized = false;
+  }
   autoUnlockAudio();
   audio.playJourneyIntro();
   closeSettings();
@@ -313,13 +289,17 @@ function startJourney() {
   uiOverlay.classList.remove('title-hidden');
   uiOverlay.inert = uiOverlay.classList.contains('hidden-ui');
   syncSettingsUI();
+  saveJourney();
 }
 
 function returnToTitle() {
+  saveJourney();
   closeSettings();
-  audio.stopJourneyIntro();
+  audio.stopNarration();
+  journal.clearReveals();
   gameState = 'title';
-  boat.setLanternOn(true);
+  cormorant.reset();
+  boat.fishRelease.reset();
   keyInput.forward = false;
   keyInput.backward = false;
   keyInput.left = false;
@@ -334,16 +314,43 @@ function returnToTitle() {
 }
 
 let elapsed = 0;
+let nextSaveAt = 0;
+
+function restoreBoat({ x, z, heading, lanternOn }) {
+  boat.reset();
+  boat.position.set(x, 0, z);
+  boat.heading = heading;
+  boat.root.position.copy(boat.position);
+  boat.root.rotation.y = heading;
+  boat.setLanternOn(lanternOn);
+}
+
+function saveJourney() {
+  if (gameState !== 'playing' || !boat) return;
+  savedJourney = captureJourney({ seed: worldSeed, boat, shrines, shrineFishing }, elapsed);
+  writeJourneySave(undefined, savedJourney);
+  btnStartJourney.textContent = 'Continue Journey';
+  nextSaveAt = elapsed + 4;
+}
+
+window.addEventListener('pagehide', saveJourney);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveJourney();
+});
 
 function reseedWorld() {
   worldSeed = Math.floor(Math.random() * 999999);
   boat.reset();
   cormorant.reset();
-  shrineFishing.schools.clear();
+  audio.stopNarration();
+  journal.clearReveals();
+  shrineFishing.reset();
   world.reseed(worldSeed);
   shrines.reseed(worldSeed);
+  ruins.reseed(worldSeed);
   floatingLanterns.clear();
   cameraController.initialized = false;
+  saveJourney();
   syncSettingsUI();
   showToast('Drifting into uncharted waters');
 }
@@ -380,8 +387,12 @@ btnFish.addEventListener('click', sendCormorant);
 btnCatchBook.addEventListener('click', () => {
   if (gameState !== 'playing' || settingsOpen) return;
   resetJoystick();
-  syncCatchBook();
-  catchBook.showModal();
+  journal.openFishBook();
+});
+btnTreasureBook.addEventListener('click', () => {
+  if (gameState !== 'playing' || settingsOpen) return;
+  resetJoystick();
+  journal.openTreasureBook(shrineFishing.nearby(boat.position, elapsed)?.source);
 });
 btnSettingsReseed.addEventListener('click', () => {
   closeSettings();
@@ -429,7 +440,7 @@ function resetJoystick() {
 }
 
 joystickRing.addEventListener('pointerdown', (e) => {
-  if (gameState !== 'playing' || settingsOpen || catchBook.open || joyPointerId !== null) return;
+  if (gameState !== 'playing' || settingsOpen || journal.open || joyPointerId !== null) return;
   e.stopPropagation();
   autoUnlockAudio();
   titleBanner.classList.add('faded');
@@ -464,7 +475,7 @@ window.addEventListener('pointerdown', (e) => {
 
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (catchBook.open) return;
+  if (journal.open) return;
 
   if (e.code === 'Escape') {
     if (settingsOpen) {
@@ -476,7 +487,18 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (gameState === 'title') {
-    if ((e.code === 'Enter' || e.code === 'Space') && !settingsOpen) {
+    if (settingsOpen) return;
+    if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+      const current = titleOptions.indexOf(document.activeElement);
+      const direction = e.code === 'ArrowDown' ? 1 : -1;
+      const next = current === -1
+        ? (direction === 1 ? 0 : titleOptions.length - 1)
+        : (current + direction + titleOptions.length) % titleOptions.length;
+      e.preventDefault();
+      titleOptions[next].focus();
+      return;
+    }
+    if ((e.code === 'Enter' || e.code === 'Space') && document.activeElement === document.body) {
       startJourney();
     }
     return;
@@ -614,17 +636,16 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
-  // Combine tree trunk colliders & submerged shrine colliders
-  const allColliders = world.colliders.concat(shrines.colliders);
+  const allColliders = world.colliders.concat(shrines.colliders, ruins.colliders);
 
-  if (gameState === 'title') {
+  if (gameState === 'title' && !savedJourney) {
     const auto = computeTitleAutopilotInput(elapsed, allColliders);
     input.forward = auto.forward;
     input.backward = auto.backward;
     input.left = auto.left;
     input.right = auto.right;
     input.brake = auto.brake;
-  } else if (settingsOpen || catchBook.open) {
+  } else if (gameState === 'title' || settingsOpen || journal.open) {
     input.forward = false;
     input.backward = false;
     input.left = false;
@@ -641,7 +662,6 @@ function animate() {
   // Update boat physics & IK punting animation
   boat.update(dt, elapsed, input, allColliders, water, audio);
   cormorant.update(dt, elapsed, water, recordCatch, (strength) => audio.playFishJump(strength * 0.75), allColliders);
-  if (gameState === 'playing') updateFishingHUD();
 
   // Stream procedural flooded forest chunks around the boat
   world.update(boat.position, elapsed);
@@ -662,6 +682,15 @@ function animate() {
     },
     gameState === 'playing'
   );
+  ruins.update(boat.position, world.colliders, shrines.colliders, elapsed);
+  if (gameState === 'playing') {
+    const ruin = ruins.nearest(boat.position, RUIN_VISIT_RADIUS);
+    if (ruin && shrineFishing.visitRuin(ruin, elapsed)) {
+      showToast(`${ruin.model.name} · Better treasure odds here`);
+    }
+    updateFishingHUD();
+    if (elapsed >= nextSaveAt) saveJourney();
+  }
 
   // Drift released rising sky lanterns
   floatingLanterns.update(dt, elapsed);
@@ -669,9 +698,9 @@ function animate() {
   // Update atmospheric lighting, drifting mist, fireflies, and falling blossom petals
   atmosphere.update(elapsed, dt, boat.position);
 
-  // Update responsive cinematic camera (identical follow camera on title screen & in gameplay)
+  // Follow the hunt from above, then settle back into the boat view on the return.
   const fishingFocus = gameState === 'playing' && cormorant.busy ? cormorant.root.getWorldPosition(birdWorld) : null;
-  cameraController.update(dt, boat, fishingFocus);
+  cameraController.update(dt, boat, fishingFocus, cormorant.hunting);
 
   // Update water shader uniforms & render real-time planar reflection
   const lanternPos = boat.getLanternWorldPosition();
@@ -683,6 +712,9 @@ function animate() {
 
   // Render final frame
   renderer.render(scene, camera);
+  const gameplayVisible = gameState === 'playing' && !settingsOpen && !uiOverlay.inert;
+  audio.setNarrationPaused(!gameplayVisible || journal.open);
+  journal.update(dt, gameplayVisible);
 
 }
 
@@ -696,13 +728,23 @@ async function boot() {
   await nextFrame();
   world = new ProceduralWorld(scene, worldSeed);
   shrines = new SubmergedShrineSystem(scene, worldSeed);
+  ruins = new RiverRuins(scene, worldSeed);
 
   setLoadingProgress(76, 'Crafting the sampan & silk lantern…');
   await nextFrame();
   floatingLanterns = new FloatingLanternSystem(scene);
   boat = new BoatAndBoatman(scene);
+  buildTitleLantern(boat.lanternPivot);
   cormorant = new Cormorant(scene, boat.hullTiltGroup, boat.wovenMat);
   cameraController = new CameraController(camera, canvas);
+  if (savedJourney) {
+    restoreBoat(savedJourney.boat);
+    shrines.restoreLit(savedJourney.litShrineIds);
+    btnStartJourney.textContent = 'Continue Journey';
+  }
+  world.update(boat.position, 0);
+  shrines.update(0, 0, boat, water, audio, null, false);
+  ruins.update(boat.position, world.colliders, shrines.colliders, 0);
 
   setLoadingProgress(94, 'Warming the night reflections…');
   await nextFrame();
@@ -712,7 +754,7 @@ async function boot() {
 
   // Pre-warm camera, shaders, and first reflection frame behind the loading veil
   cameraController.update(0.016, boat);
-  water.update(0, boat.position, boat.getLanternWorldPosition(), 1.0);
+  water.update(0, boat.position, boat.getLanternWorldPosition(), boat.lanternOn ? 1.0 : 0.0);
   renderer.compile(scene, camera);
   water.renderReflection();
   renderer.render(scene, camera);

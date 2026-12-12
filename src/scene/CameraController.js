@@ -30,6 +30,8 @@ const PRESETS = [
   }
 ];
 
+const HUNT_VIEW_TRANSITION = 1.25;
+
 export class CameraController {
   constructor(camera, domElement) {
     this.camera = camera;
@@ -46,6 +48,9 @@ export class CameraController {
 
     this.currentPos = new THREE.Vector3(-4.5, 3.2, 9.5);
     this.currentLookAt = new THREE.Vector3(1.2, 3.5, -9.0);
+    this.overheadLook = new THREE.Vector3();
+    this.overheadPos = new THREE.Vector3();
+    this.overheadProgress = 0;
     this.initialized = false;
 
     this.updateResponsiveFov();
@@ -131,7 +136,7 @@ export class CameraController {
     );
   }
 
-  update(dt, boat, fishingFocus) {
+  update(dt, boat, fishingFocus, hunting = false) {
     const preset = PRESETS[this.presetIndex];
     const aspect = this.camera.aspect || 1;
     const isPortrait = aspect < 1.0;
@@ -193,6 +198,29 @@ export class CameraController {
         desiredLook.z + cosYaw * framedDistance
       );
     }
+
+    const overhead = Boolean(fishingFocus && hunting);
+    this.overheadProgress = THREE.MathUtils.clamp(
+      this.overheadProgress + (overhead ? dt : -dt) / HUNT_VIEW_TRANSITION,
+      0,
+      1
+    );
+    if (fishingFocus && this.overheadProgress > 0) {
+      this.overheadLook.copy(fishingFocus);
+      this.overheadLook.y = Math.max(0, fishingFocus.y);
+      // Keep the camera above the canopy and just off vertical so screen-up stays stable.
+      const clearance = Math.max(12, 17 * this.zoomScale);
+      const cameraY = Math.max(36, this.overheadLook.y + clearance);
+      const setback = (cameraY - this.overheadLook.y) * 0.16;
+      this.overheadPos.set(
+        this.overheadLook.x + Math.sin(totalYaw) * setback,
+        cameraY,
+        this.overheadLook.z + Math.cos(totalYaw) * setback
+      );
+    }
+    const overheadBlend = THREE.MathUtils.smoothstep(this.overheadProgress, 0, 1);
+    desiredPos.lerp(this.overheadPos, overheadBlend);
+    desiredLook.lerp(this.overheadLook, overheadBlend);
 
     if (!this.initialized) {
       this.currentPos.copy(desiredPos);

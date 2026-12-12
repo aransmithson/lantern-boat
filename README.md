@@ -12,9 +12,17 @@ A meditative, moonlit Three.js exploration game set in an infinite procedurally 
 
 ## Cormorant Fishing
 
-Glide close to an unlit river shrine to awaken it. Fish gather near the shrine for 60 seconds; press `F` or tap **Send cormorant** while you're nearby. The shrine stays lit after the school disperses, but you'll need to find an unlit shrine to fish again.
+Glide close to an unlit river shrine or a lantern-lit ruin. Fish gather at each new site for 60 seconds; press `F` or tap **Send cormorant** while you're nearby. The lantern stays lit after the school disperses, but you'll need to find another site to fish again.
 
 The cormorant circles above the trees, picks a different patch of open water, and dives. It swims back, hops aboard, and drops the fish into the basket. The fisherman keeps the first of each species and releases duplicates. Released fish still count toward weight records. The **Fish log** shows which species you've found, your personal bests, and your full catch history.
+
+Select a caught species or a history entry to inspect its 3D model and read the fisherman's line. Some hunts bring back a treasure instead of a fish. Scattered river ruins are marked by warm lanterns and give the bird better odds of finding treasure, though it can still bring back fish. The **Treasure book** shows rarity and the current odds for each item; undiscovered treasures become easier to find as the book fills. Inspect discoveries for their 3D models and lore. Completing the fish collection, treasure collection, and both together unlocks separate closing lines.
+
+The fisherman voices discoveries and endings; the soundtrack softens while he speaks. Journeys save automatically in your browser, including your position and visited locations. **Continue Journey** resumes where you left off. **New Waters** starts a different river without clearing either collection.
+
+## Contact Form
+
+Create a [Formspree form](https://help.formspree.io/articles/building-your-form/building-an-html-form/) and verify the notification recipient in its dashboard. Copy only the form ID (the part after `/f/`) into `data-form-id` in [about.html](./about.html), then rebuild and deploy. Do not put the recipient address or an API key in the site. With no form ID, visitors can save a draft but cannot send it.
 
 ## Local Development
 ```bash

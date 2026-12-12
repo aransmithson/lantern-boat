@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createCormorantModel } from './CormorantModel.js';
 import { HOP_LANDING, PERCH, SWIM_DOCK, buildFishingRig } from './FishingRig.js';
 import { FISH_SPECIES, weighFish } from './FishSpecies.js';
+import { createTreasureModel } from './TreasureModel.js';
 
 export const CANOPY_FLIGHT_HEIGHT = 34;
 const ORBIT_RADIUS = 5;
@@ -62,6 +63,10 @@ export class Cormorant {
     return this.stage >= 0;
   }
 
+  get hunting() {
+    return this.busy && this.root.parent === this.scene && this.phase !== 'swimming';
+  }
+
   reset() {
     this.stage = -1;
     this.stageTime = 0;
@@ -70,6 +75,9 @@ export class Cormorant {
     this.droplets.visible = false;
     this.catchIndex = -1;
     this.catchDeck = [];
+    if (this.treasure) this.cargo.removeFromParent();
+    this.cargo = null;
+    this.treasure = null;
     this.catchPile.clear();
     this.basketSlot = 0;
     this.droppedFish = null;
@@ -85,9 +93,36 @@ export class Cormorant {
     this.root.visible = true;
   }
 
-  launch(target) {
+  launch(target, treasure) {
     if (this.busy) return false;
-    if (this.catchIndex >= 0) this.model.fish[this.catchIndex].visible = false;
+    if (this.cargo) this.cargo.visible = false;
+    if (this.treasure) this.cargo.removeFromParent();
+    this.treasure = treasure ?? null;
+    this.cargo = treasure ? this.prepareTreasure(treasure) : this.prepareFish();
+    this.target.copy(target);
+    this.takeoffSpread = this.wingSpread;
+    this.scene.attach(this.root);
+    this.start.copy(this.root.position);
+    this.direction.subVectors(target, this.start).setY(0).normalize();
+    this.radial.set(-this.direction.z, 0, this.direction.x);
+    this.orbitStart.copy(this.target).addScaledVector(this.radial, ORBIT_RADIUS).setY(CANOPY_FLIGHT_HEIGHT);
+    this.stage = 0;
+    this.stageTime = 0;
+    this.wakeTime = 0;
+    this.hasDetour = false;
+    return true;
+  }
+
+  prepareTreasure(treasure) {
+    const model = createTreasureModel(treasure);
+    model.position.set(0, -0.09, -0.24);
+    model.rotation.z = -0.3;
+    model.visible = false;
+    this.model.head.add(model);
+    return model;
+  }
+
+  prepareFish() {
     if (!this.catchDeck.length) {
       this.catchDeck = this.model.fish.map((_, index) => index);
       for (let i = this.catchDeck.length - 1; i > 0; i--) {
@@ -103,18 +138,7 @@ export class Cormorant {
     const model = this.model.fish[this.catchIndex];
     model.userData.grams = grams;
     model.scale.setScalar(lerp(0.8, 1.09, (grams - min) / (max - min)));
-    this.target.copy(target);
-    this.takeoffSpread = this.wingSpread;
-    this.scene.attach(this.root);
-    this.start.copy(this.root.position);
-    this.direction.subVectors(target, this.start).setY(0).normalize();
-    this.radial.set(-this.direction.z, 0, this.direction.x);
-    this.orbitStart.copy(this.target).addScaledVector(this.radial, ORBIT_RADIUS).setY(CANOPY_FLIGHT_HEIGHT);
-    this.stage = 0;
-    this.stageTime = 0;
-    this.wakeTime = 0;
-    this.hasDetour = false;
-    return true;
+    return model;
   }
 
   update(dt, time, water, onCatch, onSplash, obstacles = []) {
@@ -167,7 +191,7 @@ export class Cormorant {
         stretch = 0.16;
         spread = 0;
         if (this.previous.y <= -0.34 && position.y > -0.34) {
-          this.model.fish[this.catchIndex].visible = true;
+          this.cargo.visible = true;
           this.splash(time, water, onSplash, 0.92);
         }
         break;
@@ -294,15 +318,15 @@ export class Cormorant {
   }
 
   dropCatch(progress, onCatch) {
-    const fish = this.model.fish[this.catchIndex];
+    const cargo = this.cargo;
     const bow = Math.sin(Math.PI * progress);
     this.model.neck.rotation.set(-bow * 0.83, 0, 0);
     this.model.head.rotation.x = -bow * 0.24;
-    if (progress >= 0.32 && fish.visible) {
-      this.droppedFish = fish.clone();
+    if (progress >= 0.32 && cargo.visible) {
+      this.droppedFish = cargo.clone();
       this.catchPile.attach(this.droppedFish);
       this.dropStart.copy(this.droppedFish.position);
-      fish.visible = false;
+      cargo.visible = false;
     }
     if (!this.droppedFish) return;
     const fall = smoothstep(progress, 0.32, 0.72);
@@ -314,7 +338,9 @@ export class Cormorant {
     );
     this.droppedFish.rotation.set(Math.PI * fall / 2, slot * 0.86, -0.3 * (1 - fall));
     if (progress >= 0.72) {
-      const keep = onCatch({ species: fish.userData.species, grams: fish.userData.grams }, this.droppedFish) !== false;
+      const catchEntry = this.treasure ? { treasureId: this.treasure.id }
+        : { species: cargo.userData.species, grams: cargo.userData.grams };
+      const keep = onCatch(catchEntry, this.droppedFish) !== false;
       if (keep) {
         if (this.catchPile.children.length > 4) this.catchPile.children[0].removeFromParent();
         this.basketSlot = (slot + 1) % 4;
@@ -325,7 +351,7 @@ export class Cormorant {
 
   pose(time, spread, stretch, glide = 0) {
     this.wingSpread = spread;
-    const { body, neck, head, wings, legs, fish } = this.model;
+    const { body, neck, head, wings, legs } = this.model;
     body.position.y = (1 - stretch) * Math.sin(time * 3.1) * 0.014 - stretch * 0.18;
     neck.rotation.x = lerp(Math.sin(time * 2.3) * 0.06, -0.94, stretch);
     neck.rotation.y = (1 - stretch) * Math.sin(time * 1.6) * 0.24;
@@ -337,7 +363,7 @@ export class Cormorant {
       wing.rotation.z = side * lerp(-0.16, flap * 0.75, spread);
     }
     for (const leg of legs) leg.rotation.x = stretch * 1.25;
-    if (this.catchIndex >= 0) fish[this.catchIndex].rotation.y = Math.sin(time * 13) * 0.15;
+    if (this.cargo) this.cargo.rotation.y = Math.sin(time * 13) * 0.15;
   }
 
   splash(time, water, onSplash, strength) {

@@ -6,7 +6,9 @@ export class AmbientAudio {
     this.delayNode = null;
     this.musicEl = null;
     this.musicGain = null;
-    this.journeyIntro = null;
+    this.narrationEl = null;
+    this.narrationPaused = false;
+    this.speaking = false;
     this.musicEnabled = true;
     this.ambientEnabled = true;
     this.volume = 0.58;
@@ -82,22 +84,51 @@ export class AmbientAudio {
   }
 
   playJourneyIntro() {
-    if (!this.ctx) return;
-    if (!this.journeyIntro) {
-      this.journeyIntro = new Audio('./audio/journey-intro.wav');
-      this.ctx.createMediaElementSource(this.journeyIntro).connect(this.masterGain);
-    }
-    this.journeyIntro.currentTime = 0;
-    this.journeyIntro.play().catch(() => {});
+    this.playNarration('./audio/journey-intro.wav');
   }
 
-  stopJourneyIntro() {
-    this.journeyIntro?.pause();
+  playNarration(path) {
+    if (!this.ctx) return;
+    if (!this.narrationEl) {
+      const narration = new Audio();
+      this.ctx.createMediaElementSource(narration).connect(this.masterGain);
+      narration.addEventListener('playing', () => this._setSpeaking(true));
+      for (const event of ['pause', 'waiting', 'ended', 'error']) {
+        narration.addEventListener(event, () => this._setSpeaking(false));
+      }
+      this.narrationEl = narration;
+    }
+    this.narrationPaused = false;
+    this.narrationEl.src = path;
+    this.narrationEl.play().catch(() => {});
+  }
+
+  setNarrationPaused(paused) {
+    if (!this.narrationEl) return;
+    if (paused && !this.narrationEl.paused && !this.narrationEl.ended) {
+      this.narrationPaused = true;
+      this.narrationEl.pause();
+    } else if (!paused && this.narrationPaused) {
+      this.narrationPaused = false;
+      this.narrationEl.play().catch(() => {});
+    }
+  }
+
+  stopNarration() {
+    this.narrationPaused = false;
+    this.narrationEl?.pause();
+    this._setSpeaking(false);
+  }
+
+  _setSpeaking(speaking) {
+    this.speaking = speaking;
+    this._updateMusicGain(speaking ? 0.12 : 0.35);
   }
 
   _updateMusicGain(fade) {
     if (!this.musicGain) return;
-    this.musicGain.gain.setTargetAtTime(this.musicEnabled ? 0.78 : 0, this.ctx.currentTime, fade);
+    const gain = this.musicEnabled ? (this.speaking ? 0.22 : 0.78) : 0;
+    this.musicGain.gain.setTargetAtTime(gain, this.ctx.currentTime, fade);
   }
 
   setVolume(norm) {

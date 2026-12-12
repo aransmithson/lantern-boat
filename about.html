@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101b23" />
+    <meta name="description" content="Explore Sông Hoa, a quiet browser game about drifting through a moonlit blossom forest and fishing with a cormorant." />
+    <title>About Sông Hoa — River of Blossoms</title>
+    <link rel="stylesheet" href="/src/about.css" />
+    <script type="module" src="/src/about.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead" id="top">
+      <div class="shell masthead-inner">
+        <a class="wordmark" href="./"><span class="lantern-mark" aria-hidden="true"></span> Sông Hoa</a>
+        <nav aria-label="About Sông Hoa">
+          <a href="#on-the-river">River guide</a>
+          <a href="#contact">Contact</a>
+          <a class="masthead-play" href="./">Play the game <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <img class="hero-art" src="./about/moonlit-river.webp" alt="" width="1440" height="900" fetchpriority="high" />
+        <div class="drifting-petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="shell hero-inner">
+          <div class="hero-copy">
+            <h1 id="hero-title">Sông Hoa</h1>
+            <p class="hero-subtitle">River of Blossoms</p>
+            <p class="hero-description">Pole a wooden sampan through a moonlit forest. Follow the lanterns and send your cormorant to see what stirs beneath the water.</p>
+            <a class="button button-brass" href="./">Enter the river <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+        <a class="river-link" href="#on-the-river"><span aria-hidden="true">↓</span> River guide</a>
+      </section>
+
+      <section class="river-guide" id="on-the-river" aria-labelledby="river-title">
+        <div class="shell">
+          <div class="guide-layout">
+            <figure class="river-figure">
+              <div class="river-frame">
+                <img src="./about/riverboat.webp" alt="A fisherman and cormorant in a wooden sampan with a warm bow lantern." width="1440" height="900" loading="lazy" />
+              </div>
+              <figcaption>A moonlit stretch of the blossom forest</figcaption>
+            </figure>
+            <div class="field-guide">
+              <h2 id="river-title">Follow the lanterns.</h2>
+              <dl class="mechanics">
+                <div>
+                  <dt>Wake a river shrine</dt>
+                  <dd>Glide close to an unlit shrine and watch its lantern rise. Fish gather nearby for a little while.</dd>
+                </div>
+                <div>
+                  <dt>Fish with your cormorant</dt>
+                  <dd>Press <kbd>F</kbd> or tap <strong>Send cormorant</strong> when fish gather. Your bird will circle, dive, and bring back whatever it finds.</dd>
+                </div>
+                <div>
+                  <dt>Keep a river journal</dt>
+                  <dd>Track catches and personal bests in the Fish Log. Near lantern-lit ruins, your bird has a better chance of finding something for the Treasure Book.</dd>
+                </div>
+              </dl>
+              <p class="save-note">The river waits for you. Your journey saves in this browser.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="contact" id="contact" aria-labelledby="contact-title">
+        <div class="shell contact-layout">
+          <div class="contact-intro">
+            <span class="lantern-mark" aria-hidden="true"></span>
+            <h2 id="contact-title">Send a note</h2>
+            <p>Spotted a problem on the river? Have an idea for the game? Leave a note for the project.</p>
+          </div>
+          <div class="contact-panel">
+            <noscript><p>Turn on JavaScript to use the contact form.</p></noscript>
+            <form id="contact-form" data-form-id="" method="post" hidden>
+              <label for="contact-subject">Subject</label>
+              <input id="contact-subject" name="subject" maxlength="80" required />
+              <label for="contact-message">Your note</label>
+              <textarea id="contact-message" name="message" maxlength="600" rows="5" required></textarea>
+              <label for="contact-email">Reply email (optional)</label>
+              <input id="contact-email" name="email" type="email" maxlength="254" autocomplete="email" />
+              <p class="form-note" id="contact-note"></p>
+              <button class="button button-brass" type="submit" aria-describedby="contact-note" disabled>Send note <span aria-hidden="true">→</span></button>
+              <p class="contact-status" id="contact-status" role="status"></p>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="shell footer-inner">
+        <a class="wordmark" href="#top"><span class="lantern-mark" aria-hidden="true"></span> Sông Hoa</a>
+        <a href="./">Return to the river <span aria-hidden="true">↗</span></a>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -26,9 +26,26 @@ export function pickDiveSpot(school, boat, obstacles, random = Math.random) {
 
 export class ShrineFishing {
   schools = new Map();
+  visitedRuins = new Set();
 
   attract(shrine, time) {
-    this.schools.set(shrine.id, { x: shrine.x, z: shrine.z, until: time + SCHOOL_SECONDS });
+    this.startSchool(shrine, 'shrine', time);
+  }
+
+  visitRuin(ruin, time) {
+    if (this.visitedRuins.has(ruin.id)) return false;
+    this.visitedRuins.add(ruin.id);
+    this.startSchool(ruin, 'ruin', time);
+    return true;
+  }
+
+  startSchool(site, source, time) {
+    this.schools.set(site.id, { x: site.x, z: site.z, source, until: time + SCHOOL_SECONDS });
+  }
+
+  reset() {
+    this.schools.clear();
+    this.visitedRuins.clear();
   }
 
   nearby(position, time) {

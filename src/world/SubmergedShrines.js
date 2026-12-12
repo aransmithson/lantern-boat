@@ -75,7 +75,7 @@ function buildShrineStructure(materials) {
       const y = pos.getY(i);
       const z = pos.getZ(i);
       // t = 0 at eaves, 1 at peak
-      const t = (y + height * 0.5) / height;
+      const t = THREE.MathUtils.clamp((y + height * 0.5) / height, 0, 1);
       // Graceful concave pagoda sweep & upturned eaves corners
       const flare = 1.0 + Math.pow(1 - t, 2.2) * 0.28;
       const cornerDist = Math.hypot(x, z) / baseRadius;
@@ -399,6 +399,18 @@ export class SubmergedShrineSystem {
 
   getLitCount() {
     return this.litIds.size;
+  }
+
+  restoreLit(ids) {
+    for (const id of ids) {
+      this.litIds.add(id);
+      const shrine = this.shrines.get(id);
+      if (!shrine || shrine.lit) continue;
+      shrine.lit = true;
+      shrine.litProgress = 1;
+      this._applyLitVisuals(shrine, 1);
+      this._attachShrineLight(shrine);
+    }
   }
 
   reseed(newSeed) {

@@ -43,8 +43,10 @@
         </div>
 
         <nav class="title-actions" aria-label="Main Menu">
-          <button id="btn-start-journey" class="menu-btn primary">Start Journey</button>
+          <button id="btn-start-journey" class="menu-btn" data-highlighted>Start Journey</button>
           <button id="btn-open-settings" class="menu-btn">Settings &amp; Controls</button>
+          <a href="./about.html" class="menu-btn">About</a>
+          <span class="title-lantern" aria-hidden="true"><span class="title-lantern-model"></span></span>
         </nav>
       </div>
     </div>
@@ -135,7 +137,7 @@
               </div>
             </dl>
             <p class="journey-note">
-              Approach an unlit shrine to awaken it and draw fish for a short while.
+              Approach an unlit shrine or a lantern-lit ruin to draw fish. Ruins give the bird a better chance of finding treasure.
             </p>
           </section>
         </div>
@@ -158,10 +160,21 @@
         <button id="btn-catch-book" class="round-btn" aria-label="Fish log" title="Fish log" aria-haspopup="dialog">
           <img src="/ui/fish-log.png" width="30" height="30" alt="" />
         </button>
+        <button id="btn-treasure-book" class="round-btn" aria-label="Treasure book" title="Treasure book" aria-haspopup="dialog">
+          <span aria-hidden="true">✧</span>
+        </button>
         <button id="btn-hud-settings" class="pill-btn">Settings</button>
       </div>
 
       <div id="shrine-toast" aria-live="polite"></div>
+      <aside id="reward-reveal" role="status" aria-live="polite" hidden>
+        <div id="reward-preview" class="item-preview" aria-hidden="true"></div>
+        <div>
+          <strong id="reward-name"></strong>
+          <p id="reward-detail"></p>
+          <p id="reward-script" class="river-script"></p>
+        </div>
+      </aside>
 
       <button id="btn-fish" class="round-btn" aria-label="Send cormorant" title="Send cormorant" disabled hidden>
         <img src="/ui/cormorant.png" width="54" height="54" alt="" />
@@ -173,7 +186,15 @@
           <form method="dialog"><button class="pill-btn" autofocus>Close</button></form>
         </header>
         <p id="fish-progress"></p>
-        <p id="empty-catch-book">Awaken an unlit shrine and send the cormorant to log your first catch.</p>
+        <p id="empty-catch-book">Approach an unlit shrine or a lantern-lit ruin and send the cormorant to log your first catch.</p>
+        <section id="fish-inspector" class="item-inspector" aria-labelledby="fish-item-name" hidden>
+          <div id="fish-preview" class="item-preview" aria-hidden="true"></div>
+          <div>
+            <h3 id="fish-item-name"></h3>
+            <p id="fish-item-weight"></p>
+            <p id="fish-item-script" class="river-script"></p>
+          </div>
+        </section>
         <details class="fish-history" hidden>
           <summary>Catch history</summary>
           <ul id="catch-list" class="fish-log-list" aria-label="Catch history, newest first"></ul>
@@ -182,6 +203,26 @@
           <h3 id="fish-collection-heading">Species &amp; personal bests</h3>
           <ul id="fish-collection" class="fish-log-list"></ul>
         </section>
+        <div id="fish-endings" class="collection-endings"></div>
+      </dialog>
+
+      <dialog id="treasure-book" aria-labelledby="treasure-book-title">
+        <header>
+          <h2 id="treasure-book-title">Treasure book</h2>
+          <form method="dialog"><button class="pill-btn" autofocus>Close</button></form>
+        </header>
+        <p id="treasure-progress"></p>
+        <p id="treasure-chance"></p>
+        <section id="treasure-inspector" class="item-inspector" aria-labelledby="treasure-item-name" hidden>
+          <div id="treasure-preview" class="item-preview" aria-hidden="true"></div>
+          <div>
+            <h3 id="treasure-item-name"></h3>
+            <p id="treasure-item-lore"></p>
+            <p id="treasure-item-script" class="river-script"></p>
+          </div>
+        </section>
+        <ul id="treasure-collection" class="fish-log-list" aria-label="River treasures"></ul>
+        <div id="treasure-endings" class="collection-endings"></div>
       </dialog>
 
       <!-- Touch controls for either orientation -->

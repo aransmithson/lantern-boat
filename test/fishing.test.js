@@ -21,6 +21,17 @@ test('only an awakened shrine attracts fish nearby and schools disperse', () => 
   assert.ok(fishing.nearby(origin, 70));
 });
 
+test('a ruin attracts one fishing school per journey without lighting a shrine', () => {
+  const fishing = new ShrineFishing();
+  const ruin = { id: 'ruin:1,3', x: 0, z: 5 };
+  assert.equal(fishing.visitRuin(ruin, 3), true);
+  assert.equal(fishing.nearby(new THREE.Vector3(), 3).source, 'ruin');
+  assert.equal(fishing.nearby(new THREE.Vector3(), 3 + SCHOOL_SECONDS), null);
+  assert.equal(fishing.visitRuin(ruin, 80), false);
+  fishing.reset();
+  assert.equal(fishing.visitRuin(ruin, 81), true);
+});
+
 test('dive targets vary without landing under trees or repeating the previous spot', () => {
   const school = { x: 0, z: 0, lastDive: { x: 10, z: 0 } };
   const boat = { x: 0, z: 0 };
@@ -169,23 +180,38 @@ test('portrait fishing camera keeps the bird in view as the boat turns away', (t
   const controller = new CameraController(camera);
   const boat = { position: hull.position, heading: 0 };
   const screen = new THREE.Vector3();
+  const view = new THREE.Vector3();
+  const previousView = new THREE.Vector3();
   const water = { addRipple() {} };
   const dt = 1 / 60;
   controller.update(dt, boat);
+  camera.getWorldDirection(previousView);
   bird.launch(new THREE.Vector3(2.4, 0, -8));
+  let sawOverhead = false;
+  let returnedToFollow = false;
   for (let frame = 1; frame < 2000 && bird.busy; frame++) {
     boat.heading += dt * 0.6;
     hull.rotation.y = boat.heading;
     hull.position.x -= Math.sin(boat.heading) * dt * 3;
     hull.position.z -= Math.cos(boat.heading) * dt * 3;
     bird.update(dt, frame * dt, water, () => {});
-    if (bird.busy) controller.update(dt, boat, bird.root.position);
+    const focus = bird.busy ? bird.root.getWorldPosition(screen) : null;
+    controller.update(dt, boat, focus, bird.hunting);
     camera.updateMatrixWorld();
+    camera.getWorldDirection(view);
+    assert.ok(view.angleTo(previousView) < 0.14, 'camera should not snap between views');
+    previousView.copy(view);
+    if (bird.phase === 'circling' || bird.phase === 'underwater') {
+      assert.ok(view.y < -0.92, `Expected an overhead view while ${bird.phase}`);
+      sawOverhead = true;
+    }
+    if (bird.phase === 'drying' && view.y > -0.45) returnedToFollow = true;
     if (bird.root.visible && ['circling', 'diving', 'surfacing', 'swimming'].includes(bird.phase)) {
       screen.copy(bird.root.position).project(camera);
       assert.ok(Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1, `Bird clipped while ${bird.phase}`);
     }
   }
+  assert.ok(sawOverhead && returnedToFollow);
 });
 
 test('the swimming cormorant goes around a shrine blocking the way back', () => {

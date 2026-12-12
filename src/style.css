@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Cormorant Garamond';
+  src: url('/fonts/cormorant-garamond-600.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
 :root {
   --ui-ink: #142229;
   --ui-text: #f3ead8;
@@ -249,14 +257,89 @@ body {
 }
 
 .title-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  --menu-row: 52px;
+  --menu-gap: 8px;
+  --active-row: 0;
+  position: relative;
+  display: grid;
+  grid-auto-rows: var(--menu-row);
+  width: min(100%, clamp(222px, 26vw, 310px));
+  gap: var(--menu-gap);
   pointer-events: none;
 }
 
 #title-screen.active .title-actions {
   pointer-events: auto;
+}
+
+.title-actions .menu-btn {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: 0 4px 0 56px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font: 600 clamp(23px, 2.35vw, 32px)/1 'Cormorant Garamond', 'Palatino Linotype', Georgia, serif;
+  letter-spacing: .01em;
+  text-align: left;
+  text-shadow: 0 2px 5px #071217, 0 0 14px #071217;
+  transition: color 180ms ease, text-shadow 180ms ease;
+}
+
+.title-actions .menu-btn[data-highlighted] {
+  color: #ffdb9e;
+  text-shadow: 0 2px 5px #071217, 0 0 14px #df903a61;
+}
+
+.title-actions .menu-btn:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .22em;
+}
+
+.title-actions .menu-btn:active {
+  transform: none;
+  color: #fff0d3;
+}
+
+.title-lantern {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  width: 46px;
+  height: var(--menu-row);
+  pointer-events: none;
+  transform: translateY(calc(var(--active-row) * (var(--menu-row) + var(--menu-gap))));
+  transition: transform 230ms cubic-bezier(.2, .8, .3, 1);
+}
+
+.title-lantern::before,
+.title-lantern-model {
+  position: absolute;
+  inset: 0;
+}
+
+.title-lantern::before {
+  content: "";
+  background: radial-gradient(ellipse, #ffac4a6e, transparent 67%);
+  animation: title-lantern-glow 3.4s ease-in-out infinite alternate;
+}
+
+.title-lantern-model:not(:has(canvas))::before {
+  content: "";
+  position: absolute;
+  inset: 16px 16px 16px;
+  border-block: 2px solid #ad5f31;
+  border-radius: 45%;
+  background: radial-gradient(ellipse, #ffeab2, #e56522);
+}
+
+@keyframes title-lantern-glow {
+  from { opacity: .67; }
+  to { opacity: 1; }
 }
 
 .menu-btn {
@@ -267,6 +350,8 @@ body {
   background: var(--ui-glass);
   color: var(--ui-text);
   font: 16px Georgia, serif;
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
   box-shadow: 0 8px 24px #070d1390;
   transition: background 0.18s ease, border-color 0.18s ease;
@@ -582,9 +667,14 @@ body {
   transform: scale(0.96);
 }
 
-#btn-catch-book:hover {
+#btn-catch-book:hover, #btn-treasure-book:hover {
   background: #27383a;
   border-color: var(--ui-gold);
+}
+
+#btn-treasure-book {
+  font: 32px/1 Georgia, serif;
+  color: var(--ui-gold);
 }
 
 #btn-fish {
@@ -606,7 +696,7 @@ body {
   background: #f1d4a5;
 }
 
-#catch-book {
+#catch-book, #treasure-book {
   width: min(480px, calc(100vw - 32px));
   max-height: min(550px, 82dvh);
   margin: auto;
@@ -620,11 +710,11 @@ body {
   box-shadow: inset 0 0 30px #8c694d21, 0 20px 55px #080f14aa;
 }
 
-#catch-book::backdrop {
+#catch-book::backdrop, #treasure-book::backdrop {
   background: rgba(5, 11, 20, 0.66);
 }
 
-#catch-book header {
+#catch-book header, #treasure-book header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -632,15 +722,21 @@ body {
   margin-bottom: 12px;
 }
 
-#catch-book h2 {
+#catch-book h2, #treasure-book h2 {
   font-size: 29px;
   font-weight: normal;
 }
 
-#fish-progress {
+#fish-progress, #treasure-progress {
   color: #644b36;
   font: italic 15px Georgia, serif;
   margin-bottom: 10px;
+}
+
+#treasure-chance {
+  color: #644b36;
+  font: 12px/1.5 system-ui, sans-serif;
+  margin-bottom: 12px;
 }
 
 #empty-catch-book {
@@ -661,34 +757,48 @@ body {
 }
 
 .fish-log-list li {
+  border-bottom: 1px solid #77583c3b;
+}
+
+.journal-row {
+  width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 7px 0;
-  border-bottom: 1px solid #77583c3b;
+  color: inherit;
 }
 
-.fish-log-list strong, .fish-log-list small {
+button.journal-row {
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+button.journal-row:hover {
+  background: #77583c12;
+}
+
+.journal-row strong, .journal-row small {
   display: block;
 }
 
-.fish-log-list small {
+.journal-row small {
   color: #644b36;
   font: 11px/1.5 system-ui, sans-serif;
 }
 
-.fish-log-list .unseen-species strong {
-  font-weight: normal;
-}
-
-.fish-log-list li > span {
+.journal-value {
   color: #563d27;
   font: 600 12px/1.4 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-.fish-log-list .unseen-species > span {
+.journal-row:not(button) strong {
   font-weight: normal;
 }
 
@@ -701,6 +811,73 @@ body {
   min-height: 44px;
   padding-block: 12px;
   cursor: pointer;
+}
+
+.item-inspector:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(82px, 31%) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  border-block: 1px solid #77583c50;
+  margin-block: 12px;
+  padding: 8px 0;
+}
+
+.item-inspector h3 {
+  font: normal 20px/1.12 Georgia, serif;
+  margin-bottom: 5px;
+}
+
+.item-inspector p {
+  font: 12px/1.45 system-ui, sans-serif;
+}
+
+.item-preview {
+  position: relative;
+  min-height: 95px;
+  border-radius: 7px;
+  background: radial-gradient(ellipse at 50% 60%, #9bb4aa60, #77583c16 67%, transparent 76%);
+}
+
+.river-script, .item-inspector .river-script {
+  margin-top: 5px;
+  font: italic 14px/1.35 Georgia, serif;
+}
+
+.collection-endings > div {
+  padding: 12px 0;
+  border-bottom: 1px solid #77583c50;
+}
+
+#reward-reveal:not([hidden]) {
+  position: absolute;
+  left: 50%;
+  bottom: calc(63px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(415px, calc(100vw - 28px));
+  display: grid;
+  grid-template-columns: minmax(84px, 29%) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: 9px;
+  background: var(--ui-glass);
+  color: var(--ui-text);
+  box-shadow: 0 8px 20px #070d1370;
+}
+
+#reward-preview[hidden] + div {
+  grid-column: 1 / -1;
+}
+
+#reward-name {
+  font: 20px/1.15 Georgia, serif;
+}
+
+#reward-detail {
+  color: var(--ui-gold);
+  font: 12px/1.4 system-ui, sans-serif;
 }
 
 /* Serene shrine awakening whisper toast */
@@ -829,7 +1006,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
   outline-offset: 3px;
 }
 
-#catch-book :focus-visible {
+#catch-book :focus-visible, #treasure-book :focus-visible {
   outline-color: #795235;
 }
 
@@ -911,6 +1088,10 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
     text-align: center;
   }
 
+  #reward-reveal:not([hidden]) {
+    bottom: calc(var(--game-bottom) + 124px);
+  }
+
   #settings-modal {
     padding: var(--game-top) var(--game-right) var(--game-bottom) var(--game-left);
   }
@@ -962,14 +1143,9 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
     margin: 0;
   }
 
-  .title-actions .menu-btn {
-    min-width: 164px;
-    padding-inline: 14px;
-  }
-
   .title-actions {
-    flex-direction: column;
-    align-items: stretch;
+    --menu-row: 48px;
+    width: min(48%, 270px);
   }
 
   #joystick-ring {
@@ -984,6 +1160,11 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 
   #shrine-toast {
     max-width: 45vw;
+  }
+
+  #reward-reveal:not([hidden]) {
+    bottom: var(--game-bottom);
+    width: min(390px, calc(100vw - var(--game-left) - var(--game-right) - 177px));
   }
 
   .modal-card {
@@ -1006,7 +1187,11 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #title-screen, #ui-overlay, #settings-modal, .modal-card, .menu-btn, .pill-btn, .round-btn, #shrine-toast {
+  #title-screen, #ui-overlay, #settings-modal, .modal-card, .menu-btn, .pill-btn, .round-btn, #shrine-toast, .title-lantern {
     transition: none;
+  }
+
+  .title-lantern::before {
+    animation: none;
   }
 }

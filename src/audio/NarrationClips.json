@@ -1,0 +1,134 @@
+{
+  "fish:Silver barb": {
+    "file": "01-silver-barb.mp3",
+    "seconds": 6.63
+  },
+  "fish:Common carp": {
+    "file": "02-common-carp.mp3",
+    "seconds": 5.84
+  },
+  "fish:Striped snakehead": {
+    "file": "03-striped-snakehead.mp3",
+    "seconds": 6.12
+  },
+  "fish:Climbing perch": {
+    "file": "04-climbing-perch.mp3",
+    "seconds": 5.56
+  },
+  "fish:Marble goby": {
+    "file": "05-marble-goby.mp3",
+    "seconds": 7.04
+  },
+  "fish:Snakeskin gourami": {
+    "file": "06-snakeskin-gourami.mp3",
+    "seconds": 6.82
+  },
+  "fish:Bronze featherback": {
+    "file": "07-bronze-featherback.mp3",
+    "seconds": 5.68
+  },
+  "fish:Broadhead catfish": {
+    "file": "08-broadhead-catfish.mp3",
+    "seconds": 5.98
+  },
+  "fish:Grass carp": {
+    "file": "09-grass-carp.mp3",
+    "seconds": 5.54
+  },
+  "fish:Striped catfish": {
+    "file": "10-striped-catfish.mp3",
+    "seconds": 7.24
+  },
+  "fish:Red-tailed tinfoil barb": {
+    "file": "11-redtailed-tinfoil-barb.mp3",
+    "seconds": 6.08
+  },
+  "fish:Giant snakehead": {
+    "file": "12-giant-snakehead.mp3",
+    "seconds": 6.95
+  },
+  "fish:Siamese mud carp": {
+    "file": "13-siamese-mud-carp.mp3",
+    "seconds": 6.8
+  },
+  "fish:Hampala barb": {
+    "file": "14-hampala-barb.mp3",
+    "seconds": 7.72
+  },
+  "fish:Moonlight gourami": {
+    "file": "15-moonlight-gourami.mp3",
+    "seconds": 7.2
+  },
+  "fish:Asian redtail catfish": {
+    "file": "16-asian-redtail-catfish.mp3",
+    "seconds": 6.34
+  },
+  "fish:Tire-track spiny eel": {
+    "file": "17-tire-track-spiny-eel.mp3",
+    "seconds": 6.51
+  },
+  "fish:Banded leaffish": {
+    "file": "18-banded-leaffish.mp3",
+    "seconds": 6.66
+  },
+  "fish:Basa": {
+    "file": "19-basa.mp3",
+    "seconds": 6.66
+  },
+  "fish:Indochinese needlefish": {
+    "file": "20-indochinese-needlefish.mp3",
+    "seconds": 7.58
+  },
+  "treasure:ferry-bell": {
+    "file": "21-ferrykeepers-brass-bell.mp3",
+    "seconds": 7.05
+  },
+  "treasure:blue-crane-cup": {
+    "file": "22-blue-crane-teacup.mp3",
+    "seconds": 6.74
+  },
+  "treasure:jade-lotus": {
+    "file": "23-jade-lotus-comb.mp3",
+    "seconds": 6.71
+  },
+  "treasure:reed-flute": {
+    "file": "24-reedbank-flute.mp3",
+    "seconds": 5.72
+  },
+  "treasure:river-moon": {
+    "file": "25-pocket-moon-mirror.mp3",
+    "seconds": 6.78
+  },
+  "treasure:rain-vial": {
+    "file": "26-first-rain-vial.mp3",
+    "seconds": 6.62
+  },
+  "treasure:market-seal": {
+    "file": "27-river-market-seal.mp3",
+    "seconds": 6.92
+  },
+  "treasure:shell-brooch": {
+    "file": "28-pearl-current-brooch.mp3",
+    "seconds": 6.94
+  },
+  "treasure:lantern-key": {
+    "file": "29-lamplighters-key.mp3",
+    "seconds": 6.12
+  },
+  "treasure:dawn-pagoda": {
+    "file": "30-porcelain-dawn-pagoda.mp3",
+    "seconds": 7.92
+  },
+  "ending:fish": {
+    "file": "31-every-fish-in-the-river.mp3",
+    "seconds": 7.9
+  },
+  "ending:treasure": {
+    "file": "32-the-last-river-treasure.mp3",
+    "seconds": 7.9
+  },
+  "ending:all": {
+    "file": "33-a-journey-complete.mp3",
+    "seconds": 6.45
+  }
+}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AmbientAudio } from '../src/audio/AmbientAudio.js';
 
-test('ambient mute leaves music and the intro playing and preserves the master volume', (t) => {
+test('ambient mute leaves music and narration playing and preserves the master volume', (t) => {
   class TestContext {
     destination = {};
 
@@ -45,8 +45,10 @@ test('ambient mute leaves music and the intro playing and preserves the master v
   audio.toggle();
 
   assert.equal(audio.musicEl.paused, false);
-  assert.equal(audio.journeyIntro.paused, false);
+  assert.equal(audio.narrationEl.paused, false);
   assert.equal(audio.ambientGain.gain.value, 0);
+  assert.equal(audio.musicGain.gain.value, 0.22);
+  audio.stopNarration();
   assert.equal(audio.musicGain.gain.value, 0.78);
   audio.setVolume(0.5);
   assert.equal(audio.masterGain.gain.value, 0.425);
