@@ -4,6 +4,8 @@ import { WaterSystem } from './scene/WaterSystem.js';
 import { ProceduralWorld } from './world/ProceduralWorld.js';
 import { SubmergedShrineSystem } from './world/SubmergedShrines.js';
 import { BoatAndBoatman } from './entities/BoatAndBoatman.js';
+import { Cormorant } from './entities/Cormorant.js';
+import { FishingLantern } from './entities/FishingLantern.js';
 import { FloatingLanternSystem } from './entities/FloatingLanterns.js';
 import { CameraController } from './scene/CameraController.js';
 import { AmbientAudio } from './audio/AmbientAudio.js';
@@ -52,6 +54,9 @@ let world;
 let shrines;
 let floatingLanterns;
 let boat;
+let cormorant;
+const fishingLantern = new FishingLantern();
+let catchCount = 0;
 let cameraController;
 const audio = new AmbientAudio();
 
@@ -111,6 +116,9 @@ const shrineToast = document.getElementById('shrine-toast');
 
 const btnCamera = document.getElementById('btn-camera');
 const btnLantern = document.getElementById('btn-lantern');
+const btnFish = document.getElementById('btn-fish');
+const fishingStatus = document.getElementById('fishing-status');
+const catchReadout = document.getElementById('catch-readout');
 const btnSound = document.getElementById('btn-sound');
 const btnReseed = document.getElementById('btn-reseed');
 const btnHudSettings = document.getElementById('btn-hud-settings');
@@ -148,6 +156,7 @@ function syncSettingsUI() {
   btnLantern.classList.toggle('active', boat.lanternOn);
   optLantern.textContent = boat.lanternOn ? 'On' : 'Off';
   optLantern.classList.toggle('active', boat.lanternOn);
+  updateFishingHUD();
 
   optQuality.textContent = highQuality ? 'High' : 'Balanced';
   optQuality.classList.toggle('active', highQuality);
@@ -161,8 +170,56 @@ function toggleCamera() {
 }
 
 function toggleLantern() {
-  boat.setLanternOn(!boat.lanternOn);
+  if (!boat) return;
+  if (gameState === 'title') {
+    boat.setLanternOn(!boat.lanternOn);
+  } else if (fishingLantern.toggle(boat.position)) {
+    boat.setLanternOn(fishingLantern.lit);
+  }
   syncSettingsUI();
+}
+
+const huntLabels = {
+  outbound: 'Flying out',
+  diving: 'Diving',
+  underwater: 'Hunting underwater',
+  surfacing: 'Surfacing with a fish',
+  returning: 'Returning with a fish'
+};
+
+function updateFishingHUD() {
+  const distance = Math.ceil(fishingLantern.distanceToFreshWater(boat.position));
+  const seconds = Math.ceil(fishingLantern.remaining);
+  btnFish.disabled = gameState !== 'playing' || settingsOpen || !fishingLantern.lit || cormorant.busy;
+  btnLantern.disabled = gameState === 'playing' && distance > 0;
+  optLantern.disabled = btnLantern.disabled;
+  let status = 'Light the bow lantern to fish';
+  if (distance > 0) status = `Row ${distance} m to fresh water`;
+  else if (seconds === 0) status = 'Fresh water — relight the lantern';
+  else if (fishingLantern.lit) status = `Flame: ${seconds}s`;
+  if (cormorant.busy) status = `${huntLabels[cormorant.phase]} · ${status}`;
+  if (fishingStatus.textContent !== status) fishingStatus.textContent = status;
+}
+
+function sendCormorant() {
+  if (gameState !== 'playing' || settingsOpen || !fishingLantern.lit || cormorant.busy) return;
+  const forward = boat.getForwardVector();
+  const right = new THREE.Vector3(-forward.z, 0, forward.x);
+  const obstacles = [...world.colliders, ...shrines.colliders];
+  for (const [ahead, side] of [[8, 2.4], [8, -2.4], [6, 0], [7, 3.8], [7, -3.8], [4, 3], [4, -3]]) {
+    const target = boat.position.clone().addScaledVector(forward, ahead).addScaledVector(right, side);
+    if (obstacles.some(({ x, z, radius }) => Math.hypot(x - target.x, z - target.z) < radius + 1.5)) continue;
+    cormorant.launch(target);
+    updateFishingHUD();
+    return;
+  }
+  showToast('Row away from the trees to send the cormorant');
+}
+
+function recordCatch(species) {
+  catchCount++;
+  catchReadout.textContent = `${catchCount} caught · ${species}`;
+  if (gameState === 'playing') showToast(`Cormorant caught a ${species.toLowerCase()}`);
 }
 
 function toggleSound() {
@@ -203,9 +260,11 @@ function closeSettings() {
 }
 
 function startJourney() {
+  if (!cormorant) return;
   autoUnlockAudio();
   closeSettings();
   gameState = 'playing';
+  boat.setLanternOn(fishingLantern.lit);
   boat.distanceDrifted = 0;
   titleScreen.classList.remove('active');
   uiOverlay.classList.remove('title-hidden');
@@ -215,6 +274,7 @@ function startJourney() {
 function returnToTitle() {
   closeSettings();
   gameState = 'title';
+  boat.setLanternOn(true);
   keyInput.forward = false;
   keyInput.backward = false;
   keyInput.left = false;
@@ -231,11 +291,17 @@ let elapsed = 0;
 function reseedWorld() {
   worldSeed = Math.floor(Math.random() * 999999);
   boat.reset();
+  cormorant.reset();
+  fishingLantern.reset();
+  boat.setLanternOn(false);
+  catchCount = 0;
+  catchReadout.textContent = '0 caught';
   world.reseed(worldSeed);
   shrines.reseed(worldSeed);
   floatingLanterns.clear();
   shrinesLabel.textContent = '0 shrines lit';
   cameraController.initialized = false;
+  syncSettingsUI();
   showToast('Drifting into uncharted waters');
 }
 
@@ -270,6 +336,7 @@ optVolume.addEventListener('input', (e) => {
 
 btnCamera.addEventListener('click', toggleCamera);
 btnLantern.addEventListener('click', toggleLantern);
+btnFish.addEventListener('click', sendCormorant);
 btnSound.addEventListener('click', toggleSound);
 btnReseed.addEventListener('click', reseedWorld);
 
@@ -396,6 +463,9 @@ window.addEventListener('keydown', (e) => {
     case 'KeyL':
       toggleLantern();
       break;
+    case 'KeyF':
+      sendCormorant();
+      break;
     case 'KeyM':
       toggleSound();
       break;
@@ -508,6 +578,13 @@ function animate() {
 
   // Update boat physics & IK punting animation
   boat.update(dt, elapsed, input, allColliders, water, audio);
+  if (gameState === 'playing' && !settingsOpen && fishingLantern.update(dt)) {
+    boat.setLanternOn(false);
+    syncSettingsUI();
+    showToast('The lantern has burned out');
+  }
+  cormorant.update(dt, elapsed, water, recordCatch, (strength) => audio.playFishJump(strength * 0.75));
+  if (gameState === 'playing') updateFishingHUD();
 
   // Stream procedural flooded forest chunks around the boat
   world.update(boat.position, elapsed);
@@ -536,7 +613,8 @@ function animate() {
   atmosphere.update(elapsed, dt, boat.position);
 
   // Update responsive cinematic camera (identical follow camera on title screen & in gameplay)
-  cameraController.update(dt, boat);
+  const fishingFocus = gameState === 'playing' && cormorant.busy ? cormorant.root.position : null;
+  cameraController.update(dt, boat, fishingFocus);
 
   // Update water shader uniforms & render real-time planar reflection
   const lanternPos = boat.getLanternWorldPosition();
@@ -569,6 +647,7 @@ async function boot() {
   await nextFrame();
   floatingLanterns = new FloatingLanternSystem(scene);
   boat = new BoatAndBoatman(scene);
+  cormorant = new Cormorant(scene, boat.hullTiltGroup);
   cameraController = new CameraController(camera, canvas);
 
   setLoadingProgress(94, 'Warming the night reflections…');

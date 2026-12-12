@@ -125,6 +125,10 @@
                 <span class="control-desc">Hide UI · Settings</span>
               </div>
               <div class="control-item">
+                <span class="control-keys"><kbd>F</kbd></span>
+                <span class="control-desc">Send the cormorant fishing</span>
+              </div>
+              <div class="control-item">
                 <span class="control-keys">Mobile Touch</span>
                 <span class="control-desc">Left thumbstick to punt · Drag to orbit · Pinch to zoom</span>
               </div>
@@ -160,6 +164,12 @@
       </div>
 
       <div id="shrine-toast" aria-live="polite"></div>
+
+      <section id="fishing-controls" aria-label="Cormorant fishing">
+        <button id="btn-fish" class="pill-btn" title="Send cormorant (F)" disabled>Send cormorant <kbd class="desktop-only">F</kbd></button>
+        <p id="fishing-status">Light the bow lantern to fish</p>
+        <p id="catch-readout" aria-live="polite">0 caught</p>
+      </section>
 
       <!-- Mobile / Portrait Touch Controls -->
       <div id="touch-controls">

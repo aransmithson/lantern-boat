@@ -131,7 +131,7 @@ export class CameraController {
     );
   }
 
-  update(dt, boat) {
+  update(dt, boat, fishingFocus) {
     const preset = PRESETS[this.presetIndex];
     const aspect = this.camera.aspect || 1;
     const isPortrait = aspect < 1.0;
@@ -167,14 +167,34 @@ export class CameraController {
       lookY,
       boat.position.z + fwdZ * ahead + rightZ * sideShift
     );
+    if (fishingFocus) {
+      const dx = fishingFocus.x - boat.position.x;
+      const dz = fishingFocus.z - boat.position.z;
+      const sinYaw = Math.sin(totalYaw);
+      const cosYaw = Math.cos(totalYaw);
+      const halfWidth = Math.abs(dx * cosYaw - dz * sinYaw) * 0.5 + 1.25;
+      const halfDepth = Math.abs(dx * sinYaw + dz * cosYaw) * 0.5;
+      const horizontalSlope = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * aspect;
+      const framedDistance = Math.max(dist, halfDepth + halfWidth / (horizontalSlope * 0.82));
+      desiredLook.set(
+        boat.position.x + dx * 0.5,
+        (1.2 + Math.max(0.45, fishingFocus.y)) * 0.5,
+        boat.position.z + dz * 0.5
+      );
+      desiredPos.set(
+        desiredLook.x + sinYaw * framedDistance,
+        height,
+        desiredLook.z + cosYaw * framedDistance
+      );
+    }
 
     if (!this.initialized) {
       this.currentPos.copy(desiredPos);
       this.currentLookAt.copy(desiredLook);
       this.initialized = true;
     } else {
-      const posSmooth = 1 - Math.exp(-dt * 4.2);
-      const lookSmooth = 1 - Math.exp(-dt * 5.2);
+      const posSmooth = 1 - Math.exp(-dt * (fishingFocus ? 7 : 4.2));
+      const lookSmooth = 1 - Math.exp(-dt * (fishingFocus ? 7 : 5.2));
       this.currentPos.lerp(desiredPos, posSmooth);
       this.currentLookAt.lerp(desiredLook, lookSmooth);
     }

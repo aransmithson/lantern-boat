@@ -577,6 +577,48 @@ body {
   color: #ffe8ed;
 }
 
+.pill-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#fishing-controls {
+  position: absolute;
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(73px + env(safe-area-inset-bottom));
+  width: min(218px, 49vw);
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 198, 126, 0.28);
+  border-radius: 15px;
+  background: rgba(10, 20, 30, 0.75);
+  color: #ffebd0;
+  text-align: right;
+  font: 12px/1.4 system-ui, sans-serif;
+  backdrop-filter: blur(8px);
+}
+
+#btn-fish:not(:disabled) {
+  pointer-events: auto;
+  border-color: rgba(255, 198, 126, 0.65);
+  background: rgba(134, 60, 43, 0.58);
+}
+
+#ui-overlay.title-hidden #btn-fish,
+#ui-overlay.hidden-ui #btn-fish {
+  pointer-events: none;
+}
+
+#catch-readout {
+  color: #c8dce5;
+}
+
+@media (pointer: coarse) {
+  #btn-fish { min-height: 44px; }
+}
+
 /* Serene shrine awakening whisper toast */
 #shrine-toast {
   position: absolute;
