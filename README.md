@@ -8,13 +8,13 @@ A meditative, moonlit Three.js exploration game set in an infinite procedurally 
 
 ## Controls
 - **Desktop**: `W/S` (or `↑/↓`) punt forward/back, `A/D` (or `←/→`) steer, `Space` gently check drift, `Drag / Scroll` orbit & zoom, `C` cycle camera, `L` toggle bow lantern, `M` toggle sound, `P` hide UI, `Esc` settings & controls.
-- **Mobile (Vertical & Landscape)**: Left virtual thumbstick to punt & steer, single-finger drag to orbit, two-finger pinch to zoom.
+- **Mobile (portrait or landscape)**: Use the left thumbstick to punt and steer. Drag the water to orbit the camera, or pinch to zoom. Fishing and the catch book are on the right; camera, sound, and **New Waters** are in **Settings**. Rotate your phone at any time without restarting the journey.
 
 ## Cormorant Fishing
 
-Light the bow lantern with `L` or the **Lantern** button, then press `F` or tap **Send cormorant**. The bird flies out, dives, and brings back a silver barb, golden carp, striped snakehead, or climbing perch.
+Glide close to an unlit river shrine to awaken it. Fish gather near the shrine for 60 seconds; press `F` or tap **Send cormorant** while you're nearby. The bow lantern lights the boat and does not attract fish. When the school disperses, look for another shrine.
 
-The flame lasts for 32 seconds while lit. A bird already in flight will still finish its trip after the flame goes out. Row 20 m away from where you lit that flame to relight it in fresh water.
+The cormorant leaves its stern perch, circles above the trees, dives and swims back with its catch. It hops aboard and drops the fish into the basket before returning to its perch. Every landed fish is recorded in the **Catch book**, saved in your browser.
 
 ## Local Development
 ```bash

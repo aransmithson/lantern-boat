@@ -1,26 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { FishingLantern, BURN_SECONDS, FRESH_WATER_DISTANCE } from '../src/entities/FishingLantern.js';
-import { Cormorant } from '../src/entities/Cormorant.js';
+import { ShrineFishing, SCHOOL_RADIUS, SCHOOL_SECONDS } from '../src/entities/ShrineFishing.js';
+import { CANOPY_FLIGHT_HEIGHT, Cormorant } from '../src/entities/Cormorant.js';
+import { PERCH } from '../src/entities/FishingRig.js';
 import { CameraController } from '../src/scene/CameraController.js';
 
-test('a spent lantern cannot be relit without moving to fresh water', () => {
-  const lantern = new FishingLantern();
+test('only an awakened shrine attracts fish nearby and schools disperse', () => {
+  const fishing = new ShrineFishing();
   const origin = new THREE.Vector3();
-  assert.equal(lantern.toggle(origin), true);
-  lantern.update(5);
-  assert.equal(lantern.toggle(origin), true);
-  assert.equal(lantern.update(BURN_SECONDS), false);
-  assert.equal(lantern.remaining, BURN_SECONDS - 5);
-  lantern.toggle(origin);
-  assert.equal(lantern.update(BURN_SECONDS - 5), true);
-  assert.equal(lantern.toggle(origin), false);
-  assert.equal(lantern.toggle(new THREE.Vector3(FRESH_WATER_DISTANCE, 0, 0)), true);
-  assert.equal(lantern.remaining, BURN_SECONDS);
+  assert.equal(fishing.nearby(origin, 0), null);
+  fishing.attract({ id: 'first', x: 0, z: 0 }, 3);
+  assert.ok(fishing.nearby(origin, 3));
+  assert.equal(fishing.nearby(new THREE.Vector3(SCHOOL_RADIUS + 1, 0, 0), 3), null);
+  assert.equal(fishing.nearby(origin, 3 + SCHOOL_SECONDS), null);
+  fishing.attract({ id: 'second', x: 20, z: 0 }, 70);
+  assert.ok(fishing.nearby(origin, 70));
 });
-
-test('each trip dives, surfaces with a fish, and lands on the moving boat once', () => {
+test('each trip circles, dives, swims back, and drops one fish before reperching', () => {
   const scene = new THREE.Scene();
   const hull = new THREE.Group();
   scene.add(hull);
@@ -34,26 +31,39 @@ test('each trip dives, surfaces with a fish, and lands on the moving boat once',
     assert.equal(bird.launch(target), false);
     const stages = new Set();
     let submerged = false;
+    let highest = 0;
     let time = 0;
-    for (let frame = 0; frame < 400 && bird.busy; frame++) {
+    for (let frame = 0; frame < 1400 && bird.busy; frame++) {
       time += 0.025;
       hull.position.x += 0.01;
       hull.rotation.y += 0.001;
-      bird.update(0.025, time, water, (species) => catches.push(species));
+      bird.update(0.025, time, water, (species) => {
+        assert.equal(bird.phase, 'dropping');
+        assert.equal(bird.catchPile.children.at(-1).userData.species, species);
+        catches.push(species);
+      });
       stages.add(bird.phase);
+      highest = Math.max(highest, bird.root.position.y);
+      if (bird.phase === 'swimming' && bird.root.visible) {
+        assert.ok(bird.root.position.y <= 0);
+        assert.match(bird.model.fish.find((fish) => fish.visible)?.userData.species ?? '', /\w+/);
+      }
       submerged ||= bird.root.position.y < -0.3 && !bird.root.visible;
     }
-    assert.ok(stages.has('diving') && stages.has('surfacing') && stages.has('returning'));
+    assert.ok(stages.has('diving') && stages.has('surfacing') && stages.has('swimming') && stages.has('circling') && stages.has('dropping') && stages.has('reperching'));
     assert.ok(submerged);
+    assert.ok(highest >= CANOPY_FLIGHT_HEIGHT);
     assert.equal(bird.root.parent, hull);
+    assert.deepEqual(bird.root.position, PERCH);
     assert.equal(catches.length, trip + 1);
   }
   assert.ok(new Set(catches.slice(0, 4)).size >= 3);
-  assert.equal(splashes.length, 10);
+  assert.ok(splashes.length >= 10);
   bird.launch(target);
   bird.reset();
   assert.equal(bird.busy, false);
   assert.equal(bird.root.parent, hull);
+  assert.equal(bird.catchPile.children.length, 0);
 });
 
 test('portrait fishing camera keeps the bird in view as the boat turns away', (t) => {
@@ -70,7 +80,7 @@ test('portrait fishing camera keeps the bird in view as the boat turns away', (t
   const dt = 1 / 60;
   controller.update(dt, boat);
   bird.launch(new THREE.Vector3(2.4, 0, -8));
-  for (let frame = 1; frame < 550 && bird.busy; frame++) {
+  for (let frame = 1; frame < 2000 && bird.busy; frame++) {
     boat.heading += dt * 0.6;
     hull.rotation.y = boat.heading;
     hull.position.x -= Math.sin(boat.heading) * dt * 3;
@@ -78,9 +88,26 @@ test('portrait fishing camera keeps the bird in view as the boat turns away', (t
     bird.update(dt, frame * dt, water, () => {});
     if (bird.busy) controller.update(dt, boat, bird.root.position);
     camera.updateMatrixWorld();
-    if (bird.root.visible && ['surfacing', 'returning'].includes(bird.phase)) {
+    if (bird.root.visible && ['circling', 'diving', 'surfacing', 'swimming'].includes(bird.phase)) {
       screen.copy(bird.root.position).project(camera);
       assert.ok(Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1, `Bird clipped while ${bird.phase}`);
     }
   }
+});
+
+test('the swimming cormorant goes around a shrine blocking the way back', () => {
+  const scene = new THREE.Scene();
+  const hull = new THREE.Group();
+  scene.add(hull);
+  const bird = new Cormorant(scene, hull);
+  const shrine = { x: 0.93, z: -3, radius: 2.05 };
+  let delivered = false;
+  bird.launch(new THREE.Vector3(0.93, 0, -8));
+  for (let frame = 1; frame < 1200 && bird.busy; frame++) {
+    bird.update(1 / 60, frame / 60, { addRipple() {} }, () => { delivered = true; }, undefined, [shrine]);
+    if (bird.phase === 'swimming') {
+      assert.ok(Math.hypot(bird.root.position.x - shrine.x, bird.root.position.z - shrine.z) > shrine.radius);
+    }
+  }
+  assert.ok(delivered);
 });

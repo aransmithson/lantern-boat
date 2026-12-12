@@ -1,26 +1,41 @@
 import * as THREE from 'three';
 import { createCormorantModel } from './CormorantModel.js';
+import { HOP_LANDING, PERCH, SWIM_DOCK, buildFishingRig } from './FishingRig.js';
 
-const PERCH = new THREE.Vector3(-0.15, 0.265, -1.12);
+export const CANOPY_FLIGHT_HEIGHT = 34;
+const ORBIT_RADIUS = 5;
+const WATERLINE = -0.19;
 const TRIP = [
-  { phase: 'outbound', duration: 2.2 },
-  { phase: 'diving', duration: 0.67 },
+  { phase: 'outbound', duration: 3.8 },
+  { phase: 'circling', duration: 4.2 },
+  { phase: 'diving', duration: 2.25 },
   { phase: 'underwater', duration: 0.9 },
-  { phase: 'surfacing', duration: 0.65 },
-  { phase: 'returning', duration: 2.8 }
+  { phase: 'surfacing', duration: 0.72 },
+  { phase: 'swimming' },
+  { phase: 'hopping', duration: 0.58 },
+  { phase: 'dropping', duration: 0.85 },
+  { phase: 'reperching', duration: 0.72 }
 ];
 const { lerp, smoothstep } = THREE.MathUtils;
 
 export class Cormorant {
-  constructor(scene, hull) {
+  constructor(scene, hull, weave) {
     this.scene = scene;
     this.hull = hull;
     this.root = new THREE.Group();
     this.root.name = 'Cormorant';
     this.model = createCormorantModel();
     this.root.add(this.model.body);
-    this.perchWorld = new THREE.Vector3();
-    this.perchRotation = new THREE.Quaternion();
+    this.catchPile = buildFishingRig(hull, weave);
+    this.dockWorld = new THREE.Vector3();
+    this.lastDock = new THREE.Vector3();
+    this.detour = new THREE.Vector3();
+    this.swimHeading = new THREE.Vector3();
+    this.dropStart = new THREE.Vector3();
+    this.hopStart = new THREE.Vector3();
+    this.orbitStart = new THREE.Vector3();
+    this.radial = new THREE.Vector3();
+    this.hopRotation = new THREE.Quaternion();
     this.flightRotation = new THREE.Quaternion();
     this.flightAngles = new THREE.Euler(0, 0, 0, 'YXZ');
     this.start = new THREE.Vector3();
@@ -50,6 +65,9 @@ export class Cormorant {
     this.droplets.visible = false;
     this.catchIndex = -1;
     this.catchDeck = [];
+    this.catchPile.clear();
+    this.basketSlot = 0;
+    this.droppedFish = null;
     for (const fish of this.model.fish) fish.visible = false;
     this.land();
     this.pose(0, 0, 0);
@@ -78,12 +96,16 @@ export class Cormorant {
     this.scene.attach(this.root);
     this.start.copy(this.root.position);
     this.direction.subVectors(target, this.start).setY(0).normalize();
+    this.radial.set(-this.direction.z, 0, this.direction.x);
+    this.orbitStart.copy(this.target).addScaledVector(this.radial, ORBIT_RADIUS).setY(CANOPY_FLIGHT_HEIGHT);
     this.stage = 0;
     this.stageTime = 0;
+    this.wakeTime = 0;
+    this.hasDetour = false;
     return true;
   }
 
-  update(dt, time, water, onCatch, onSplash) {
+  update(dt, time, water, onCatch, onSplash, obstacles = []) {
     this.updateSpray(time);
     if (!this.busy) {
       this.pose(time, 0, 0);
@@ -92,49 +114,88 @@ export class Cormorant {
 
     const { phase, duration } = TRIP[this.stage];
     this.stageTime += dt;
-    const t = Math.min(1, this.stageTime / duration);
+    let t = duration ? Math.min(1, this.stageTime / duration) : 0;
     const { position } = this.root;
     this.previous.copy(position);
     let spread = 1;
     let stretch = 1;
+    let bank = 0;
+    let glide = 0;
     switch (phase) {
       case 'outbound':
-        position.copy(this.start).lerp(this.target, t * 0.83);
-        position.y = lerp(this.start.y, 1.25, t) + 2.4 * Math.sin(Math.PI * t);
+        position.copy(this.start).lerp(this.orbitStart, smoothstep(t, 0, 1));
+        position.addScaledVector(this.direction, -ORBIT_RADIUS * Math.sin(Math.PI * t));
         spread = smoothstep(t, 0, 0.23);
         break;
+      case 'circling': {
+        const angle = t * Math.PI * 2;
+        position.copy(this.target)
+          .addScaledVector(this.radial, ORBIT_RADIUS * Math.cos(angle))
+          .addScaledVector(this.direction, ORBIT_RADIUS * Math.sin(angle));
+        position.y = CANOPY_FLIGHT_HEIGHT + 0.6 * Math.sin(angle);
+        bank = -0.32;
+        glide = 0.88;
+        break;
+      }
       case 'diving':
-        position.copy(this.start).lerp(this.target, lerp(0.83, 1, t));
-        position.y = lerp(1.25, -0.44, t * t);
-        spread = 1 - smoothstep(t, 0, 0.6);
-        if (this.previous.y >= 0 && position.y < 0) this.splash(time, water, onSplash, 1.2);
+        position.copy(this.orbitStart).lerp(this.target, smoothstep(t, 0, 0.3));
+        position.addScaledVector(this.direction, 1.7 * Math.sin(Math.PI * Math.min(1, t / 0.3)));
+        position.y = lerp(CANOPY_FLIGHT_HEIGHT, -0.55, Math.pow(Math.max(0, (t - 0.24) / 0.76), 1.6));
+        spread = 1 - smoothstep(t, 0.04, 0.42);
+        if (this.previous.y >= 0 && position.y < 0) this.splash(time, water, onSplash, 1.5);
         break;
       case 'underwater':
         position.copy(this.target).addScaledVector(this.direction, t * 0.62);
-        position.y = -0.44;
+        position.y = -0.55 - 0.26 * Math.sin(Math.PI * t);
         spread = 0;
         break;
       case 'surfacing':
-        position.copy(this.target).addScaledVector(this.direction, 0.62 + t * 0.55);
-        position.y = lerp(-0.44, 1.27, t);
-        spread = smoothstep(t, 0.2, 0.85);
-        if (this.previous.y < 0 && position.y >= 0) {
+        position.copy(this.target).addScaledVector(this.direction, 0.62 + t * 0.45);
+        position.y = lerp(-0.55, WATERLINE, t);
+        stretch = 0.16;
+        spread = 0;
+        if (this.previous.y <= -0.34 && position.y > -0.34) {
           this.model.fish[this.catchIndex].visible = true;
           this.splash(time, water, onSplash, 0.92);
         }
         break;
-      case 'returning': {
-        this.hull.localToWorld(this.perchWorld.copy(PERCH));
-        const progress = smoothstep(t, 0, 1);
-        const arc = Math.sin(Math.PI * t);
-        position.copy(this.target).addScaledVector(this.direction, 1.17).lerp(this.perchWorld, progress);
-        position.x -= this.direction.z * arc * 2.3;
-        position.z += this.direction.x * arc * 2.3;
-        position.y = lerp(1.27, this.perchWorld.y, progress) + arc * 1.75;
-        spread = 1 - smoothstep(t, 0.72, 1);
-        stretch = 1 - smoothstep(t, 0.62, 1);
+      case 'swimming': {
+        this.hull.localToWorld(this.dockWorld.copy(SWIM_DOCK));
+        this.dockWorld.y = WATERLINE;
+        const dockSpeed = this.stageTime <= dt ? 0 : this.lastDock.distanceTo(this.dockWorld) / dt;
+        this.lastDock.copy(this.dockWorld);
+        const distance = position.distanceTo(this.dockWorld);
+        const speed = Math.min(9, 2.15 + dockSpeed + distance * 0.22);
+        const destination = this.swimDestination(position, distance, obstacles);
+        const remaining = position.distanceTo(destination);
+        position.lerp(destination, Math.min(1, speed * dt / Math.max(0.001, remaining)));
+        position.y = WATERLINE + 0.025 * Math.sin(time * 9);
+        spread = 0;
+        stretch = 0.14;
+        this.wakeTime += dt;
+        if (this.wakeTime >= 0.38) {
+          water.addRipple(position.x, position.z, time, 0.28);
+          this.wakeTime = 0;
+        }
+        if (distance <= 0.14) t = 1;
         break;
       }
+      case 'hopping':
+        position.copy(this.hopStart).lerp(HOP_LANDING, smoothstep(t, 0, 1));
+        position.y += 0.54 * Math.sin(Math.PI * t);
+        spread = 0.58 * Math.sin(Math.PI * t);
+        stretch = 0.2 * Math.sin(Math.PI * t);
+        break;
+      case 'dropping':
+        spread = 0;
+        stretch = 0;
+        break;
+      case 'reperching':
+        position.copy(HOP_LANDING).lerp(PERCH, smoothstep(t, 0, 1));
+        position.y += 0.34 * Math.sin(Math.PI * t);
+        spread = 0.62 * Math.sin(Math.PI * t);
+        stretch = 0;
+        break;
     }
 
     this.root.visible = position.y > -0.33;
@@ -143,36 +204,94 @@ export class Cormorant {
     const dz = position.z - this.previous.z;
     const yaw = Math.atan2(-dx, -dz);
     const pitch = Math.atan2(dy, Math.hypot(dx, dz)) * 0.75;
-    this.flightRotation.setFromEuler(this.flightAngles.set(pitch, yaw, 0));
-    this.root.quaternion.slerp(this.flightRotation, 1 - Math.exp(-dt * 13));
-    if (phase === 'returning') {
-      this.hull.getWorldQuaternion(this.perchRotation);
-      this.root.quaternion.slerp(this.perchRotation, smoothstep(t, 0.72, 1));
+    if (this.root.parent === this.scene) {
+      this.flightRotation.setFromEuler(this.flightAngles.set(pitch, yaw, bank));
+      this.root.quaternion.slerp(this.flightRotation, 1 - Math.exp(-dt * 13));
+    } else if (phase === 'hopping') {
+      this.root.quaternion.copy(this.hopRotation).slerp(this.flightRotation.identity(), smoothstep(t, 0, 0.85));
     }
-    this.pose(time, spread, stretch);
+    this.pose(time, spread, stretch, glide);
+    if (phase === 'swimming') {
+      for (const [index, leg] of this.model.legs.entries()) {
+        leg.rotation.x = 0.48 + Math.sin(time * 16 + index * Math.PI) * 0.57;
+      }
+    }
+    if (phase === 'dropping') this.dropCatch(t, onCatch);
 
     if (t < 1) return;
-    this.stageTime -= duration;
+    if (phase === 'swimming') {
+      this.hull.attach(this.root);
+      this.hopStart.copy(position);
+      this.hopRotation.copy(this.root.quaternion);
+    }
+    this.stageTime = duration ? this.stageTime - duration : 0;
     this.stage++;
     if (this.stage === TRIP.length) {
       this.stage = -1;
       this.land();
-      onCatch(this.model.fish[this.catchIndex].userData.species);
     }
   }
 
-  pose(time, spread, stretch) {
-    const { body, neck, head, wings, fish } = this.model;
+  swimDestination(position, distance, obstacles) {
+    if (this.hasDetour && position.distanceTo(this.detour) > 0.22 && distance > 0.65) return this.detour;
+    this.hasDetour = false;
+    const heading = this.swimHeading.subVectors(this.dockWorld, position).setY(0).normalize();
+    let nearest = Math.min(distance, 7);
+    for (const { x, z, radius } of obstacles) {
+      const dx = x - position.x;
+      const dz = z - position.z;
+      const ahead = dx * heading.x + dz * heading.z;
+      const side = dx * heading.z - dz * heading.x;
+      if (ahead <= 0 || ahead >= nearest || Math.abs(side) > radius + 0.25) continue;
+      nearest = ahead;
+      const offset = (radius + 0.9) * (side > 0 ? -1 : 1);
+      this.detour.set(x + heading.z * offset, WATERLINE, z - heading.x * offset);
+      this.hasDetour = true;
+    }
+    return this.hasDetour ? this.detour : this.dockWorld;
+  }
+
+  dropCatch(progress, onCatch) {
+    const fish = this.model.fish[this.catchIndex];
+    const bow = Math.sin(Math.PI * progress);
+    this.model.neck.rotation.set(-bow * 0.83, 0, 0);
+    this.model.head.rotation.x = -bow * 0.24;
+    if (progress >= 0.32 && fish.visible) {
+      this.droppedFish = fish.clone();
+      this.catchPile.attach(this.droppedFish);
+      this.dropStart.copy(this.droppedFish.position);
+      fish.visible = false;
+    }
+    if (!this.droppedFish) return;
+    const fall = smoothstep(progress, 0.32, 0.72);
+    const slot = this.basketSlot;
+    this.droppedFish.position.set(
+      this.dropStart.x * (1 - fall),
+      lerp(this.dropStart.y, 0.1 + slot * 0.035, fall * fall),
+      this.dropStart.z * (1 - fall)
+    );
+    this.droppedFish.rotation.set(Math.PI * fall / 2, slot * 0.86, -0.3 * (1 - fall));
+    if (progress >= 0.72) {
+      if (this.catchPile.children.length > 4) this.catchPile.children[0].removeFromParent();
+      this.basketSlot = (slot + 1) % 4;
+      this.droppedFish = null;
+      onCatch(fish.userData.species);
+    }
+  }
+
+  pose(time, spread, stretch, glide = 0) {
+    const { body, neck, head, wings, legs, fish } = this.model;
     body.position.y = (1 - stretch) * Math.sin(time * 3.1) * 0.014 - stretch * 0.18;
     neck.rotation.x = lerp(Math.sin(time * 2.3) * 0.06, -0.94, stretch);
     neck.rotation.y = (1 - stretch) * Math.sin(time * 1.6) * 0.24;
     head.rotation.x = lerp(Math.sin(time * 2.7) * 0.09, 0.72, stretch);
-    const flap = Math.sin(time * 21);
+    const flap = Math.sin(time * 21) * (1 - glide);
     for (const [index, wing] of wings.entries()) {
       const side = index === 0 ? -1 : 1;
       wing.rotation.y = side * lerp(-1.42, 0.16, spread);
       wing.rotation.z = side * lerp(-0.16, flap * 0.75, spread);
     }
+    for (const leg of legs) leg.rotation.x = stretch * 1.25;
     if (this.catchIndex >= 0) fish[this.catchIndex].rotation.y = Math.sin(time * 13) * 0.15;
   }
 

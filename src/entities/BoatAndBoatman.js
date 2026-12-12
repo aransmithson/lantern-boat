@@ -335,26 +335,7 @@ export class BoatAndBoatman {
       this.hullTiltGroup.add(thwart);
     }
 
-    // Storytelling props inside the sampan (directly inspired by screenshot details!)
-    // 1) Round woven bamboo tray (mẹt) resting inside the aft-mid hull
-    const trayGroup = new THREE.Group();
-    const trayDisc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.29, 0.035, 20),
-      this.wovenMat
-    );
-    const trayRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.315, 0.022, 8, 22),
-      this.woodTrimMat
-    );
-    trayRim.rotation.x = Math.PI / 2;
-    trayRim.position.y = 0.015;
-    trayGroup.add(trayDisc, trayRim);
-    trayGroup.position.set(-0.08, 0.27, 1.48);
-    trayGroup.rotation.z = 0.14;
-    trayGroup.rotation.x = -0.08;
-    this.hullTiltGroup.add(trayGroup);
-
-    // 2) Cargo cloth sacks/bundles tucked near mid-forward bilge
+    // Cargo cloth sacks/bundles tucked near mid-forward bilge
     const sackMat1 = new THREE.MeshStandardMaterial({ color: 0x6f685a, roughness: 0.95 });
     const sackMat2 = new THREE.MeshStandardMaterial({ color: 0x4c483f, roughness: 0.95 });
     const sack1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 1), sackMat1);

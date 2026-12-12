@@ -5,7 +5,7 @@ import { ProceduralWorld } from './world/ProceduralWorld.js';
 import { SubmergedShrineSystem } from './world/SubmergedShrines.js';
 import { BoatAndBoatman } from './entities/BoatAndBoatman.js';
 import { Cormorant } from './entities/Cormorant.js';
-import { FishingLantern } from './entities/FishingLantern.js';
+import { ShrineFishing } from './entities/ShrineFishing.js';
 import { FloatingLanternSystem } from './entities/FloatingLanterns.js';
 import { CameraController } from './scene/CameraController.js';
 import { AmbientAudio } from './audio/AmbientAudio.js';
@@ -31,7 +31,7 @@ const renderer = new THREE.WebGLRenderer({
 });
 let highQuality = true;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.16;
 renderer.shadowMap.enabled = true;
@@ -41,7 +41,7 @@ const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(
   48,
-  window.innerWidth / window.innerHeight,
+  canvas.clientWidth / Math.max(1, canvas.clientHeight),
   0.15,
   360
 );
@@ -55,14 +55,17 @@ let shrines;
 let floatingLanterns;
 let boat;
 let cormorant;
-const fishingLantern = new FishingLantern();
-let catchCount = 0;
+const shrineFishing = new ShrineFishing();
+const CATCH_BOOK_KEY = 'song-hoa-catches';
+const catches = loadCatches();
+const birdWorld = new THREE.Vector3();
 let cameraController;
 const audio = new AmbientAudio();
 
 // Game mode: 'title' (boatman rows smoothly on autopilot) or 'playing'
 let gameState = 'title';
 let settingsOpen = false;
+let settingsTrigger = null;
 
 // Combined keyboard + virtual touch joystick input state
 const keyInput = {
@@ -97,6 +100,7 @@ const settingsModal = document.getElementById('settings-modal');
 const btnCloseSettings = document.getElementById('btn-close-settings');
 const btnCloseSettingsX = document.getElementById('btn-close-settings-x');
 const btnReturnTitle = document.getElementById('btn-return-title');
+const btnSettingsReseed = document.getElementById('btn-settings-reseed');
 
 const optSoundToggle = document.getElementById('opt-sound-toggle');
 const optMusicToggle = document.getElementById('opt-music-toggle');
@@ -119,6 +123,10 @@ const btnLantern = document.getElementById('btn-lantern');
 const btnFish = document.getElementById('btn-fish');
 const fishingStatus = document.getElementById('fishing-status');
 const catchReadout = document.getElementById('catch-readout');
+const catchBook = document.getElementById('catch-book');
+const catchList = document.getElementById('catch-list');
+const emptyCatchBook = document.getElementById('empty-catch-book');
+const btnCatchBook = document.getElementById('btn-catch-book');
 const btnSound = document.getElementById('btn-sound');
 const btnReseed = document.getElementById('btn-reseed');
 const btnHudSettings = document.getElementById('btn-hud-settings');
@@ -162,6 +170,7 @@ function syncSettingsUI() {
   optQuality.classList.toggle('active', highQuality);
 
   btnReturnTitle.style.display = gameState === 'playing' ? 'inline-block' : 'none';
+  btnSettingsReseed.hidden = gameState !== 'playing';
 }
 
 function toggleCamera() {
@@ -171,54 +180,81 @@ function toggleCamera() {
 
 function toggleLantern() {
   if (!boat) return;
-  if (gameState === 'title') {
-    boat.setLanternOn(!boat.lanternOn);
-  } else if (fishingLantern.toggle(boat.position)) {
-    boat.setLanternOn(fishingLantern.lit);
-  }
+  boat.setLanternOn(!boat.lanternOn);
   syncSettingsUI();
 }
 
 const huntLabels = {
-  outbound: 'Flying out',
+  outbound: 'Climbing above the trees',
+  circling: 'Circling the shrine',
   diving: 'Diving',
   underwater: 'Hunting underwater',
   surfacing: 'Surfacing with a fish',
-  returning: 'Returning with a fish'
+  swimming: 'Swimming back with a fish',
+  hopping: 'Hopping aboard',
+  dropping: 'Dropping the fish into the basket',
+  reperching: 'Returning to the perch'
 };
 
 function updateFishingHUD() {
-  const distance = Math.ceil(fishingLantern.distanceToFreshWater(boat.position));
-  const seconds = Math.ceil(fishingLantern.remaining);
-  btnFish.disabled = gameState !== 'playing' || settingsOpen || !fishingLantern.lit || cormorant.busy;
-  btnLantern.disabled = gameState === 'playing' && distance > 0;
-  optLantern.disabled = btnLantern.disabled;
-  let status = 'Light the bow lantern to fish';
-  if (distance > 0) status = `Row ${distance} m to fresh water`;
-  else if (seconds === 0) status = 'Fresh water — relight the lantern';
-  else if (fishingLantern.lit) status = `Flame: ${seconds}s`;
-  if (cormorant.busy) status = `${huntLabels[cormorant.phase]} · ${status}`;
+  const school = shrineFishing.nearby(boat.position, elapsed);
+  btnFish.disabled = gameState !== 'playing' || settingsOpen || catchBook.open || !school || cormorant.busy;
+  const status = cormorant.busy ? huntLabels[cormorant.phase]
+    : school ? `Fish nearby · ${Math.ceil(school.until - elapsed)}s`
+      : 'Glide close to an unlit shrine to attract fish';
   if (fishingStatus.textContent !== status) fishingStatus.textContent = status;
 }
 
 function sendCormorant() {
-  if (gameState !== 'playing' || settingsOpen || !fishingLantern.lit || cormorant.busy) return;
-  const forward = boat.getForwardVector();
-  const right = new THREE.Vector3(-forward.z, 0, forward.x);
+  if (gameState !== 'playing' || settingsOpen || catchBook.open || cormorant.busy) return;
+  const school = shrineFishing.nearby(boat.position, elapsed);
+  if (!school) return;
   const obstacles = [...world.colliders, ...shrines.colliders];
-  for (const [ahead, side] of [[8, 2.4], [8, -2.4], [6, 0], [7, 3.8], [7, -3.8], [4, 3], [4, -3]]) {
-    const target = boat.position.clone().addScaledVector(forward, ahead).addScaledVector(right, side);
-    if (obstacles.some(({ x, z, radius }) => Math.hypot(x - target.x, z - target.z) < radius + 1.5)) continue;
-    cormorant.launch(target);
-    updateFishingHUD();
-    return;
+  const heading = Math.atan2(boat.position.z - school.z, boat.position.x - school.x);
+  for (const distance of [7, 11, 15]) {
+    for (const offset of [0, 0.65, -0.65, 1.3, -1.3, 2, -2, Math.PI]) {
+      const angle = heading + offset;
+      const x = school.x + Math.cos(angle) * distance;
+      const z = school.z + Math.sin(angle) * distance;
+      if (Math.hypot(x - boat.position.x, z - boat.position.z) < 4.5) continue;
+      if (obstacles.some((obstacle) => Math.hypot(obstacle.x - x, obstacle.z - z) < (obstacle.canopyRadius ?? obstacle.radius) + 0.75)) continue;
+      cormorant.launch(new THREE.Vector3(x, 0, z));
+      updateFishingHUD();
+      return;
+    }
   }
-  showToast('Row away from the trees to send the cormorant');
+  showToast('No clear water to dive into near this shrine');
+}
+
+function loadCatches() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CATCH_BOOK_KEY));
+    return Array.isArray(saved) ? saved.filter((name) => typeof name === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function syncCatchBook() {
+  const last = catches.at(-1);
+  catchReadout.textContent = last ? `${catches.length} caught · ${last}` : '0 caught';
+  emptyCatchBook.hidden = catches.length > 0;
+  catchList.replaceChildren(...catches.map((name) => {
+    const entry = document.createElement('li');
+    entry.textContent = name;
+    return entry;
+  }).reverse());
+  catchList.start = catches.length;
 }
 
 function recordCatch(species) {
-  catchCount++;
-  catchReadout.textContent = `${catchCount} caught · ${species}`;
+  catches.push(species);
+  try {
+    localStorage.setItem(CATCH_BOOK_KEY, JSON.stringify(catches));
+  } catch {
+    // The current journey still keeps its catch book when storage is unavailable.
+  }
+  syncCatchBook();
   if (gameState === 'playing') showToast(`Cormorant caught a ${species.toLowerCase()}`);
 }
 
@@ -235,11 +271,8 @@ function toggleMusic() {
 function toggleQuality() {
   if (!water) return;
   highQuality = !highQuality;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
   renderer.setPixelRatio(highQuality ? Math.min(window.devicePixelRatio, 2) : 1.0);
-  renderer.setSize(w, h);
-  water.resize(w, h, highQuality ? 0.65 : 0.42);
+  resizeGame();
   syncSettingsUI();
 }
 
@@ -249,14 +282,21 @@ function autoUnlockAudio() {
 }
 
 function openSettings() {
+  settingsTrigger = document.activeElement;
   settingsOpen = true;
+  resetJoystick();
+  settingsModal.inert = false;
   syncSettingsUI();
   settingsModal.classList.add('open');
+  btnCloseSettingsX.focus({ preventScroll: true });
 }
 
 function closeSettings() {
+  if (!settingsOpen) return;
   settingsOpen = false;
   settingsModal.classList.remove('open');
+  settingsModal.inert = true;
+  settingsTrigger?.focus({ preventScroll: true });
 }
 
 function startJourney() {
@@ -264,10 +304,11 @@ function startJourney() {
   autoUnlockAudio();
   closeSettings();
   gameState = 'playing';
-  boat.setLanternOn(fishingLantern.lit);
   boat.distanceDrifted = 0;
   titleScreen.classList.remove('active');
+  titleScreen.inert = true;
   uiOverlay.classList.remove('title-hidden');
+  uiOverlay.inert = uiOverlay.classList.contains('hidden-ui');
   syncSettingsUI();
 }
 
@@ -282,7 +323,9 @@ function returnToTitle() {
   keyInput.brake = false;
   resetJoystick();
   uiOverlay.classList.add('title-hidden');
+  uiOverlay.inert = true;
   titleScreen.classList.add('active');
+  titleScreen.inert = false;
   syncSettingsUI();
 }
 
@@ -292,10 +335,7 @@ function reseedWorld() {
   worldSeed = Math.floor(Math.random() * 999999);
   boat.reset();
   cormorant.reset();
-  fishingLantern.reset();
-  boat.setLanternOn(false);
-  catchCount = 0;
-  catchReadout.textContent = '0 caught';
+  shrineFishing.schools.clear();
   world.reseed(worldSeed);
   shrines.reseed(worldSeed);
   floatingLanterns.clear();
@@ -337,30 +377,37 @@ optVolume.addEventListener('input', (e) => {
 btnCamera.addEventListener('click', toggleCamera);
 btnLantern.addEventListener('click', toggleLantern);
 btnFish.addEventListener('click', sendCormorant);
+btnCatchBook.addEventListener('click', () => {
+  if (gameState === 'playing' && !settingsOpen) catchBook.showModal();
+});
 btnSound.addEventListener('click', toggleSound);
 btnReseed.addEventListener('click', reseedWorld);
+btnSettingsReseed.addEventListener('click', () => {
+  closeSettings();
+  reseedWorld();
+});
 
-// Virtual thumb-joystick for mobile & vertical portrait touch play
+// Virtual thumb-joystick for touch play in either orientation.
 let joyPointerId = null;
-const JOY_MAX_RADIUS = 34;
 
 function updateJoystickFromClient(clientX, clientY) {
   const rect = joystickRing.getBoundingClientRect();
+  const radius = Math.max(1, (rect.width - joystickKnob.offsetWidth) / 2);
   const cx = rect.left + rect.width * 0.5;
   const cy = rect.top + rect.height * 0.5;
   let dx = clientX - cx;
   let dy = clientY - cy;
   const dist = Math.hypot(dx, dy);
 
-  if (dist > JOY_MAX_RADIUS) {
-    dx = (dx / dist) * JOY_MAX_RADIUS;
-    dy = (dy / dist) * JOY_MAX_RADIUS;
+  if (dist > radius) {
+    dx = (dx / dist) * radius;
+    dy = (dy / dist) * radius;
   }
 
   joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
 
-  const nx = dx / JOY_MAX_RADIUS;
-  const ny = dy / JOY_MAX_RADIUS;
+  const nx = dx / radius;
+  const ny = dy / radius;
   const deadzone = 0.24;
 
   touchInput.forward = ny < -deadzone;
@@ -370,7 +417,9 @@ function updateJoystickFromClient(clientX, clientY) {
 }
 
 function resetJoystick() {
+  const pointerId = joyPointerId;
   joyPointerId = null;
+  if (pointerId !== null && joystickRing.hasPointerCapture(pointerId)) joystickRing.releasePointerCapture(pointerId);
   joystickKnob.style.transform = 'translate(0px, 0px)';
   touchInput.forward = false;
   touchInput.backward = false;
@@ -379,7 +428,7 @@ function resetJoystick() {
 }
 
 joystickRing.addEventListener('pointerdown', (e) => {
-  if (gameState !== 'playing') return;
+  if (gameState !== 'playing' || settingsOpen || catchBook.open || joyPointerId !== null) return;
   e.stopPropagation();
   autoUnlockAudio();
   titleBanner.classList.add('faded');
@@ -398,10 +447,13 @@ joystickRing.addEventListener('pointerup', (e) => {
   if (e.pointerId !== joyPointerId) return;
   resetJoystick();
 });
-joystickRing.addEventListener('pointercancel', (e) => {
+function releaseJoystick(e) {
   if (e.pointerId !== joyPointerId) return;
   resetJoystick();
-});
+}
+joystickRing.addEventListener('pointercancel', releaseJoystick);
+joystickRing.addEventListener('lostpointercapture', releaseJoystick);
+window.addEventListener('blur', resetJoystick);
 
 // Smoothly start the nighttime ambient soundscape on first user interaction
 window.addEventListener('pointerdown', (e) => {
@@ -411,6 +463,7 @@ window.addEventListener('pointerdown', (e) => {
 
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
+  if (catchBook.open) return;
 
   if (e.code === 'Escape') {
     if (settingsOpen) {
@@ -470,7 +523,8 @@ window.addEventListener('keydown', (e) => {
       toggleSound();
       break;
     case 'KeyP':
-      uiOverlay.classList.toggle('hidden-ui');
+      uiOverlay.inert = uiOverlay.classList.toggle('hidden-ui');
+      if (uiOverlay.inert) resetJoystick();
       break;
   }
 });
@@ -499,14 +553,21 @@ window.addEventListener('keyup', (e) => {
   }
 });
 
-window.addEventListener('resize', () => {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+function resizeGame() {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (!w || !h) return;
   camera.aspect = w / h;
-  if (cameraController) cameraController.updateResponsiveFov();
-  renderer.setSize(w, h);
+  cameraController?.updateResponsiveFov();
+  renderer.setSize(w, h, false);
   if (water) water.resize(w, h, highQuality ? 0.65 : 0.42);
+}
+
+const viewportObserver = new ResizeObserver(() => {
+  resetJoystick();
+  resizeGame();
 });
+viewportObserver.observe(canvas);
 
 /**
  * Gentle scenic autopilot used on the live Title Screen so the boatman rows
@@ -562,7 +623,7 @@ function animate() {
     input.left = auto.left;
     input.right = auto.right;
     input.brake = auto.brake;
-  } else if (settingsOpen) {
+  } else if (settingsOpen || catchBook.open) {
     input.forward = false;
     input.backward = false;
     input.left = false;
@@ -578,12 +639,7 @@ function animate() {
 
   // Update boat physics & IK punting animation
   boat.update(dt, elapsed, input, allColliders, water, audio);
-  if (gameState === 'playing' && !settingsOpen && fishingLantern.update(dt)) {
-    boat.setLanternOn(false);
-    syncSettingsUI();
-    showToast('The lantern has burned out');
-  }
-  cormorant.update(dt, elapsed, water, recordCatch, (strength) => audio.playFishJump(strength * 0.75));
+  cormorant.update(dt, elapsed, water, recordCatch, (strength) => audio.playFishJump(strength * 0.75), allColliders);
   if (gameState === 'playing') updateFishingHUD();
 
   // Stream procedural flooded forest chunks around the boat
@@ -598,8 +654,9 @@ function animate() {
     audio,
     (litCount, shrine) => {
       shrinesLabel.textContent = `${litCount} ${litCount === 1 ? 'shrine' : 'shrines'} lit`;
-      showToast(`River Shrine Awakened · ${litCount} lit`);
+      showToast('River shrine awakened · Fish are gathering');
       if (shrine) {
+        shrineFishing.attract(shrine, elapsed);
         floatingLanterns.releaseFromPosition(shrine.x, 2.35, shrine.z, elapsed, water, audio);
       }
     },
@@ -613,7 +670,7 @@ function animate() {
   atmosphere.update(elapsed, dt, boat.position);
 
   // Update responsive cinematic camera (identical follow camera on title screen & in gameplay)
-  const fishingFocus = gameState === 'playing' && cormorant.busy ? cormorant.root.position : null;
+  const fishingFocus = gameState === 'playing' && cormorant.busy ? cormorant.root.getWorldPosition(birdWorld) : null;
   cameraController.update(dt, boat, fishingFocus);
 
   // Update water shader uniforms & render real-time planar reflection
@@ -647,12 +704,13 @@ async function boot() {
   await nextFrame();
   floatingLanterns = new FloatingLanternSystem(scene);
   boat = new BoatAndBoatman(scene);
-  cormorant = new Cormorant(scene, boat.hullTiltGroup);
+  cormorant = new Cormorant(scene, boat.hullTiltGroup, boat.wovenMat);
   cameraController = new CameraController(camera, canvas);
 
   setLoadingProgress(94, 'Warming the night reflections…');
   await nextFrame();
   audio.setVolume(0.7);
+  syncCatchBook();
   syncSettingsUI();
   water.addRipple(-0.8, 1.5, 0.0, 0.35);
 

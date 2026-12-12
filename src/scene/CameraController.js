@@ -174,8 +174,14 @@ export class CameraController {
       const cosYaw = Math.cos(totalYaw);
       const halfWidth = Math.abs(dx * cosYaw - dz * sinYaw) * 0.5 + 1.25;
       const halfDepth = Math.abs(dx * sinYaw + dz * cosYaw) * 0.5;
-      const horizontalSlope = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * aspect;
-      const framedDistance = Math.max(dist, halfDepth + halfWidth / (horizontalSlope * 0.82));
+      const verticalSlope = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const horizontalSlope = verticalSlope * aspect;
+      const halfHeight = Math.abs(fishingFocus.y - 1.2) * 0.5 + 1.5;
+      const framedDistance = halfDepth + Math.max(
+        dist - halfDepth,
+        halfWidth / (horizontalSlope * 0.82),
+        halfHeight / (verticalSlope * 0.82)
+      );
       desiredLook.set(
         boat.position.x + dx * 0.5,
         (1.2 + Math.max(0.45, fishingFocus.y)) * 0.5,
@@ -183,7 +189,7 @@ export class CameraController {
       );
       desiredPos.set(
         desiredLook.x + sinYaw * framedDistance,
-        height,
+        height + Math.max(0, desiredLook.y - 1.2),
         desiredLook.z + cosYaw * framedDistance
       );
     }

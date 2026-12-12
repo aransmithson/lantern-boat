@@ -20,7 +20,7 @@ export class ProceduralWorld {
     this.scene.add(this.rootGroup);
 
     this.chunks = new Map();
-    this.colliders = []; // active tree trunk bundle colliders { x, z, radius }
+    this.colliders = []; // Active trees; radius is the trunk footprint.
     this.lilyMeshes = [];
 
     this._createSharedMaterials();
@@ -133,7 +133,8 @@ export class ProceduralWorld {
       collider: {
         x,
         z,
-        radius: arch.collisionRadius * scale
+        radius: arch.collisionRadius * scale,
+        canopyRadius: arch.canopyRadius * scale * 0.75
       }
     };
   }

@@ -85,10 +85,16 @@ export function createCormorantModel() {
   oval(head, plumage, 0, 0.018, 0, 0.073, 0.083, 0.11);
   oval(head, throat, 0, -0.026, -0.073, 0.052, 0.045, 0.064);
   taperedCurve(head, bill, [[0, 0.006, -0.075], [0, 0.006, -0.148], [0, -0.009, -0.222], [0, -0.031, -0.234]], 0.033, 0.07);
+  const legs = [];
+  const feet = new THREE.MeshStandardMaterial({ color: 0x5c5654, roughness: 0.8 });
   for (const side of [-1, 1]) {
     oval(head, eye, side * 0.067, 0.04, -0.049, 0.01, 0.012, 0.012);
-    oval(body, bill, side * 0.078, 0.07, 0.035, 0.023, 0.067, 0.023);
-    oval(body, bill, side * 0.078, 0.022, -0.01, 0.045, 0.023, 0.079);
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.078, 0.15, 0.055);
+    oval(leg, feet, 0, -0.067, 0, 0.022, 0.067, 0.022);
+    oval(leg, feet, 0, -0.125, -0.045, 0.043, 0.019, 0.08);
+    body.add(leg);
+    legs.push(leg);
   }
   for (let i = -2; i <= 2; i++) {
     oval(body, plumage, i * 0.037, 0.23, 0.37, 0.032, 0.023, 0.22).rotation.y = i * 0.09;
@@ -112,5 +118,5 @@ export function createCormorantModel() {
     catchModel.rotation.z = -0.34;
     head.add(catchModel);
   }
-  return { body, neck, head, wings, fish };
+  return { body, neck, head, wings, legs, fish };
 }

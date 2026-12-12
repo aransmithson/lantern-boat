@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0b1726" />
     <title>Sông Hoa — River of Blossoms</title>
@@ -51,7 +51,7 @@
     </div>
 
     <!-- Settings & Controls Modal -->
-    <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+    <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-heading" inert>
       <div class="modal-card">
         <div class="modal-header">
           <div>
@@ -142,6 +142,7 @@
         </div>
 
         <div class="modal-footer">
+          <button id="btn-settings-reseed" class="pill-btn">New Waters</button>
           <button id="btn-return-title" class="pill-btn" style="display: none;">Title Screen</button>
           <button id="btn-close-settings" class="menu-btn primary compact">Done</button>
         </div>
@@ -149,7 +150,7 @@
     </div>
 
     <!-- In-Game Minimal HUD Overlay (hidden on Title Screen) -->
-    <div id="ui-overlay" class="title-hidden">
+    <div id="ui-overlay" class="title-hidden" inert>
       <header id="title-banner">
         <div class="title-sub">RIVER OF BLOSSOMS</div>
         <h1>Sông Hoa</h1>
@@ -166,12 +167,24 @@
       <div id="shrine-toast" aria-live="polite"></div>
 
       <section id="fishing-controls" aria-label="Cormorant fishing">
-        <button id="btn-fish" class="pill-btn" title="Send cormorant (F)" disabled>Send cormorant <kbd class="desktop-only">F</kbd></button>
-        <p id="fishing-status">Light the bow lantern to fish</p>
+        <p id="fishing-status">Glide close to an unlit shrine to attract fish</p>
         <p id="catch-readout" aria-live="polite">0 caught</p>
+        <div class="fishing-actions">
+          <button id="btn-catch-book" class="pill-btn">Catch book</button>
+          <button id="btn-fish" class="pill-btn" title="Send cormorant (F)" disabled>Send cormorant <kbd class="desktop-only">F</kbd></button>
+        </div>
       </section>
 
-      <!-- Mobile / Portrait Touch Controls -->
+      <dialog id="catch-book" aria-labelledby="catch-book-title">
+        <header>
+          <h2 id="catch-book-title">Catch book</h2>
+          <form method="dialog"><button class="pill-btn" autofocus>Close</button></form>
+        </header>
+        <p id="empty-catch-book">The basket is empty. Bring back a fish to start your catch book.</p>
+        <ol id="catch-list" reversed></ol>
+      </dialog>
+
+      <!-- Touch controls for either orientation -->
       <div id="touch-controls">
         <div id="joystick-zone" aria-label="Steer and punt boat">
           <div id="joystick-ring">
